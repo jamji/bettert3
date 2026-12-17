@@ -23,7 +23,8 @@
     :host{all:initial;position:fixed;inset:0;z-index:2147483646;font:13px/1.5 var(--font-sans,-apple-system,BlinkMacSystemFont,"Inter",Segoe UI,system-ui,sans-serif);color-scheme:light dark}
     .backdrop{position:absolute;inset:0;background:rgba(0,0,0,.42);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;animation:bt3-fade .14s ease-out}
     .modal{--bg:var(--popover,var(--card,Canvas));--fg:var(--popover-foreground,var(--foreground,CanvasText));--line:var(--border,color-mix(in srgb,CanvasText 13%,transparent));--soft:var(--muted,color-mix(in srgb,CanvasText 7%,transparent));--soft-fg:var(--muted-foreground,color-mix(in srgb,CanvasText 58%,transparent));--acc:var(--accent,#8b5cf6);--acc-fg:var(--accent-foreground,#fff);--acc-soft:color-mix(in srgb,var(--accent) 14%,transparent);--r:var(--radius,12px);--mono:var(--font-mono,ui-monospace,Menlo,Consolas,monospace);
-      position:relative;width:min(1000px,93vw);height:min(660px,90vh);display:grid;grid-template-columns:214px 1fr;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:calc(var(--r) + 6px);box-shadow:0 30px 90px rgba(0,0,0,.5);overflow:hidden;animation:bt3-pop .16s cubic-bezier(.2,.8,.2,1)}
+      position:relative;width:min(1000px,93vw);height:min(660px,90vh);display:grid;grid-template-columns:214px 1fr;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:calc(var(--r) + 6px);box-shadow:0 30px 90px rgba(0,0,0,.5);overflow:hidden}
+    .backdrop>.modal:only-child{animation:none}
     @keyframes bt3-fade{from{opacity:0}}@keyframes bt3-pop{from{opacity:0;transform:scale(.975) translateY(6px)}}
     /* sidebar */
     .side{display:flex;flex-direction:column;padding:14px 10px 10px;background:color-mix(in srgb,var(--fg) 3%,transparent);border-right:1px solid var(--line)}
@@ -170,11 +171,11 @@
     append(root, h("style", { html: css }));
     (document.body || document.documentElement).appendChild(host);
   };
-  const NAV = [["mods", "Mods"], ["themes", "Themes"], ["css", "Custom CSS"], ["console", "Console"], ["about", "About"]];
+  const NAV = [["mods", "Mods"], ["themes", "CSS themes"], ["css", "Custom CSS"], ["console", "Console"], ["about", "About"]];
   const renderModal = () => {
     if (!root) return;
-    root.querySelector(".backdrop")?.remove();
-    if (!open) { host.style.display = "none"; return; }
+    const existing = root.querySelector(".backdrop");
+    if (!open) { existing?.remove(); host.style.display = "none"; return; }
     host.style.display = "";
     const mods = mergedMods(), live = mods.filter((m) => m.running).length, layers = inv?.layers;
     const nav = h("nav", { class: "nav" }, NAV.map(([id, label]) => {
@@ -188,8 +189,14 @@
     const side = h("aside", { class: "side" }, h("div", { class: "brand" }, h("span", { class: "mark", html: ICON.mark }), h("b", {}, BRAND), h("span", { class: "ver" }, VERSION.replace(/^v/, ""))), nav, foot);
     const head = h("div", { class: "head" }), body = h("div", { class: "body scroll" });
     els = { head, body };
-    const bd = h("div", { class: "backdrop", onclick: (e) => { if (e.target === bd) close(); } }, h("div", { class: "modal", role: "dialog", "aria-label": BRAND }, side, h("section", { class: "main" }, head, body), h("button", { class: "close", title: "Close (Esc)", onclick: close }, "×")));
-    append(root, bd);
+    const closeBtn = h("button", { class: "close", title: "Close (Esc)", onclick: close }, "×");
+    if (existing) {
+      // Update in place: keep the backdrop/modal, so the open animation never replays (no flashing).
+      existing.replaceChildren(h("div", { class: "modal", role: "dialog", "aria-label": BRAND }, side, h("section", { class: "main" }, head, body), closeBtn));
+    } else {
+      const bd = h("div", { class: "backdrop", onclick: (e) => { if (e.target === bd) close(); } }, h("div", { class: "modal", role: "dialog", "aria-label": BRAND }, side, h("section", { class: "main" }, head, body), closeBtn));
+      append(root, bd);
+    }
     PAGES[page].mount(body, head);
   };
   const openExternal = async (url) => { try { if (has("core")) await BetterT3.core("openExternal", url); else window.open(url, "_blank", "noopener"); } catch (e) { toastErr(e); } };
@@ -299,12 +306,13 @@
     themes: {
       mount(body, head) {
         const lb = legacyBanner("Themes");
-        append(head, h("h1", {}, "Themes"), h("span", { class: "sub" }, "CSS files in ~/.better-t3/themes — drop one in and it appears here"),
+        append(head, h("h1", {}, "CSS themes"), h("span", { class: "sub" }, "Arbitrary CSS for anything T3 can't restyle · ~/.better-t3/themes"),
+          h("button", { class: "btn", onclick: () => { close(); location.hash = "#/settings/appearance"; } }, "T3 colour themes…"),
           newTheme ? h("input", { type: "text", placeholder: "Theme name", style: { width: "160px" }, onkeydown: (e) => { if (e.key === "Enter") createTheme(e.target.value.trim()); if (e.key === "Escape") { newTheme = false; renderModal(); } }, autofocus: true }) : null,
           newTheme ? h("button", { class: "btn pri", onclick: (e) => createTheme(e.target.previousSibling.value.trim()) }, "Create") : h("button", { class: "btn", disabled: legacy(), onclick: () => { newTheme = true; renderModal(); } }, "New theme"),
           h("button", { class: "btn", onclick: () => openPath("themes") }, "Open folder"));
         if (lb) append(body, lb);
-        if (!themes.length) { append(body, h("div", { class: "empty" }, h("svg", { html: ICON.themes }), h("div", {}, "No themes yet."), h("div", { style: { fontSize: "12px" } }, "A theme is a .css file that overrides T3's design tokens (--accent, --radius, --background…) or restyles any part of the app."), legacy() ? null : h("button", { class: "btn pri", onclick: () => { newTheme = true; renderModal(); } }, "Create a theme"))); return; }
+        if (!themes.length) { append(body, h("div", { class: "empty" }, h("svg", { html: ICON.themes }), h("div", {}, "No CSS themes yet."), h("div", { style: { fontSize: "12px" } }, "A CSS theme is a .css file that restyles any part of the app. For colour palettes use T3's own themes (Settings → Appearance), which BetterT3 doesn't duplicate."), legacy() ? null : h("button", { class: "btn pri", onclick: () => { newTheme = true; renderModal(); } }, "Create a theme"))); return; }
         for (const t of themes) {
           const toggle = legacy() ? null : switchEl(t.enabled, async (on) => { try { await BetterT3.core("toggleTheme", t.id, on); await refresh(); renderModal(); } catch (e) { toastErr(e); } });
           append(body, h("article", { class: `card${t.enabled ? "" : " off"}` },
@@ -357,7 +365,7 @@
   window.addEventListener("keydown", onKey, true);
   off.push(() => window.removeEventListener("keydown", onKey, true));
   if (has("on")) off.push(
-    BetterT3.on("changed", () => { if (open && page !== "css") refresh().then(renderModal); }),
+    BetterT3.on("changed", debounce(() => { if (open && page !== "css") refresh().then(renderModal); }, 250)),
     BetterT3.on("log", debounce(() => { if (open && page === "console" && els.logs) renderLogs(els.logs); }, 400)));
   const timer = setInterval(() => { if (open && page === "console" && els.logs) renderLogs(els.logs); }, 2500);
   BetterT3._ui = { open: open_, close, toggle, page: (p) => { page = p; return open_(); }, dispose() { clearInterval(timer); for (const u of off) u(); host?.remove(); host = root = null; delete BetterT3._ui; } };
