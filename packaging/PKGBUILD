@@ -1,6 +1,6 @@
 # AUR-style package for BetterT3. Build with: makepkg -si   (or submit to AUR)
 pkgname=bettert3
-pkgver=0.6.1
+pkgver=0.7.0
 pkgrel=1
 pkgdesc="BetterDiscord-style mod layer for T3 Code (renderer, main process and server injection)"
 arch=('any')

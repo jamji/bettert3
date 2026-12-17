@@ -1,0 +1,1 @@
+{ "id": "omp-agent", "name": "Run the Pi agent with the omp binary", "description": "Launch omp (oh-my-pi) instead of pi for T3's Pi agent, speaking pi's RPC", "version": "1.0.0", "author": "BetterT3", "icon": "🟠", "enabledByDefault": false }

@@ -19,7 +19,7 @@
       if (!d.isDirectory() || (state.disabled || []).includes(d.name)) continue;
       const f = path.join(dir, d.name, "server.cjs");
       if (!fs.existsSync(f)) continue;
-      try { const m = require(f); Object.assign(g.__bettert3.server, m.methods || m); } catch (e) { console.error("[BetterT3] server mod failed", d.name, e); }
+      try { const m = require(f); Object.assign(g.__bettert3.server, m.methods || m); if (typeof m.install === "function") m.install({ root: ROOT, log: (...a) => console.error("[BetterT3:server:" + d.name + "]", ...a) }); } catch (e) { console.error("[BetterT3] server mod failed", d.name, e); }
     }
   } catch {}
 })();
