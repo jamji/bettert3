@@ -385,6 +385,8 @@
   const deactivate = () => {
     if (!section.active) return;
     section.active = false;
+    setActive(section.item?.querySelector("button"), false);          // T3's section owns the active state now
+    section.item?.querySelector("button")?.blur();                   // and don't keep T3's focus styling on us
     section.paneHost?.remove(); section.paneHost = section.pane = section.paneHolder = null;
     { const c = document.querySelector(CONTENT); if (c?.dataset.bettert3Pos) { c.style.position = ""; delete c.dataset.bettert3Pos; } }
     if (section.crumb?.isConnected && section.crumb.textContent === "BetterT3") section.crumb.textContent = section.crumbText; section.crumb = null;
@@ -418,6 +420,7 @@
     const btn = li2.querySelector("button"); setActive(btn, false); btn.removeAttribute("id");
     const svgEl = btn.querySelector("svg"); if (svgEl) { const d = document.createElement("div"); d.innerHTML = ICON.mods; svgEl.replaceWith(d.firstElementChild); }
     const labelEl = [...btn.querySelectorAll("span")].pop(); if (labelEl) labelEl.textContent = "BetterT3";
+    btn.addEventListener("mousedown", (e) => e.preventDefault());     // never take focus from T3's own controls
     btn.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); if (!activate()) toggle(); });
     li.insertAdjacentElement("afterend", li2);
     section.item = li2;
