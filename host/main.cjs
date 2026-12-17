@@ -47,7 +47,7 @@
   };
 
   // ---- renderer injection (webContents.executeJavaScript bypasses CSP) ----
-  const injected = new WeakSet(); const APP_URL = /^t3code(?:-dev)?:\/\/app\b/;
+  const injecting = new WeakMap(); const APP_URL = /^t3code(?:-dev)?:\/\/app\b/;
   const appContents = () => electron.webContents.getAllWebContents().filter((wc) => !wc.isDestroyed() && APP_URL.test(wc.getURL()));
   const exec = (wc, src) => wc.executeJavaScript(src, true).catch((e) => log("renderer exec error", String((e && e.message) || e).slice(0, 400)));
   const VERSION = core.version();
@@ -65,7 +65,12 @@
     if (!only || only === "custom") await exec(wc, `window.BetterT3 && window.BetterT3.setCustomCSS(${JSON.stringify(customCss)})`);
   };
   const applyCosmeticsAll = (only) => Promise.all(appContents().map((wc) => applyCosmetics(wc, only)));
-  const inject = async (wc) => { await exec(wc, loaderSrc()); await exec(wc, guiSrc()); await applyCosmetics(wc); await startMods(wc); log("renderer injected"); };
+  // Serialized per webContents: concurrent callers await the same injection instead of injecting twice.
+  const inject = (wc) => {
+    if (injecting.has(wc)) return injecting.get(wc);
+    const p = (async () => { await exec(wc, loaderSrc()); await exec(wc, guiSrc()); await applyCosmetics(wc); await startMods(wc); log("renderer injected", `wc=${wc.id}`); })().finally(() => injecting.delete(wc));
+    injecting.set(wc, p); return p;
+  };
 
   const handle = async (wc, m) => {
     try {
@@ -102,18 +107,21 @@
     log(`main hook loaded  pid=${process.pid}  bettert3=${VERSION}  electron=${process.versions.electron}  exec=${process.execPath}`);
     loadHostMods();
     if (cfg.injectRenderer === false) return;
-    electron.app.on("web-contents-created", (_e, wc) => {
-      wc.on("did-start-loading", () => injected.delete(wc)); // a new document (Ctrl+R, navigation) needs a fresh injection
-      wc.on("dom-ready", async () => {
-        if (!APP_URL.test(wc.getURL()) || injected.has(wc)) return;
-        injected.add(wc); wc.on("destroyed", () => injected.delete(wc));
-        await inject(wc);
-      });
-    });
+    // Inject once per *main document*. A token stamped into the page tells us whether the document
+    // changed (reload, navigation) — frame-level events can't be used for that: sub-frames load constantly.
+    const ensureInjected = async (wc) => {
+      if (!APP_URL.test(wc.getURL()) || injecting.has(wc)) return;
+      const cur = await wc.executeJavaScript("window.__bettert3Doc || null", true).catch(() => null);
+      if (cur) return;                                   // this document already has us
+      const tok = `${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      // Stamp first so concurrent/next checks see the document as claimed before the injection finishes.
+      await wc.executeJavaScript(`window.__bettert3Doc = ${JSON.stringify(tok)}; 0`, true).catch(() => {});
+      await inject(wc);
+    };
+    electron.app.on("web-contents-created", (_e, wc) => wc.on("dom-ready", () => ensureInjected(wc).catch((e) => log("inject error", String(e)))));
     setInterval(async () => {
       for (const wc of appContents()) {
-        if (!injected.has(wc)) { injected.add(wc); await inject(wc); }
-        else if (!(await wc.executeJavaScript("!!window.BetterT3", true).catch(() => true))) { injected.delete(wc); log("page lost BetterT3 (reloaded?) — re-injecting"); injected.add(wc); await inject(wc); }
+        await ensureInjected(wc);
         const msgs = await wc.executeJavaScript("window.BetterT3 ? window.BetterT3._drain() : []", true).catch(() => []);
         for (const m of msgs || []) await handle(wc, m);
       }

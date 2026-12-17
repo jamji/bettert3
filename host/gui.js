@@ -422,7 +422,12 @@
   };
   const ensureSection = () => {
     const about = navButton("About");
-    if (!about) { deactivate(); section.item?.remove(); section.item = null; return; }
+    if (!about) { deactivate(); section.item = null; return; }   // settings closed: leave T3's nav alone
+    const stray = document.querySelector("[data-bettert3-item]");
+    if (stray && stray !== section.item) {
+      // Another GUI instance (re-injection) created it, or we lost track: adopt it, never duplicate or fight.
+      section.item = stray; section.item.querySelector("button")?.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); if (!activate()) toggle(); });
+    }
     if (section.item?.isConnected) { if (section.active) setActive(section.item.querySelector("button"), true); return; }
     const li = about.closest("li"); if (!li) return;
     const li2 = li.cloneNode(true); li2.setAttribute("data-bettert3-item", "");
@@ -439,7 +444,6 @@
     const run = () => { queued = false; if (!document.body) return;
       // the user navigated to another section (hash changed) → hand Settings back to T3
       if (section.active && location.hash !== section.hash) deactivate();
-      for (const el of document.querySelectorAll("[data-bettert3-item]")) if (el !== section.item) el.remove();   // never two of us
       ensureSection();
       if (section.active) {
         // T3 re-rendered the Settings dialog: re-assert our item, breadcrumb and pane.
@@ -452,9 +456,10 @@
     const obs = new MutationObserver(() => { if (queued) return; queued = true; requestAnimationFrame(run); });
     obs.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-active"] });
     // A click on any other section (even the one we're overlaying) hands Settings back to T3.
-    window.addEventListener("click", (e) => { const b = e.target.closest?.(`${SETTINGS_NAV} button`); if (b && !b.closest("[data-bettert3-item]") && section.active) deactivate(); }, true);
+    const onClick = (e) => { const b = e.target.closest?.(`${SETTINGS_NAV} button`); if (b && !b.closest("[data-bettert3-item]") && section.active) deactivate(); };
+    window.addEventListener("click", onClick, true);
     window.addEventListener("hashchange", run, true);
-    off.push(() => { obs.disconnect(); window.removeEventListener("hashchange", run, true); });  // (click listener lives with the page)
+    off.push(() => { obs.disconnect(); window.removeEventListener("hashchange", run, true); window.removeEventListener("click", onClick, true); });
   };
 
   // ---- lifecycle ----------------------------------------------------------------------------------
@@ -478,5 +483,5 @@
     BetterT3.on("changed", debounce(() => { const r = inv?.restart; const mark = document.querySelector("[data-bettert3-mark]"); if (mark) { if (r?.needed) mark.dataset.restart = "1"; else delete mark.dataset.restart; } }, 250)),
     BetterT3.on("log", debounce(() => { if (open && page === "console" && els.logs) renderLogs(els.logs); }, 400)));
   const timer = setInterval(() => { if (open && page === "console" && els.logs) renderLogs(els.logs); }, 2500);
-  BetterT3._ui = { open: open_, close, toggle, page: (p) => { page = p; return open_(); }, dispose() { clearInterval(timer); deactivate(); section.item?.remove(); section.item = null; for (const u of off) u(); host?.remove(); host = root = null; delete BetterT3._ui; } };
+  BetterT3._ui = { open: open_, close, toggle, page: (p) => { page = p; return open_(); }, dispose() { clearInterval(timer); deactivate(); for (const u of off) u(); host?.remove(); host = root = null; delete BetterT3._ui; } };
 })(window.BetterT3);
