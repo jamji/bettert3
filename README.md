@@ -1,79 +1,115 @@
-# BetterT3 — an injection layer for T3 Code
+<div align="center">
 
-A BetterDiscord-style mod layer for [T3 Code](https://github.com/pingdotgg/t3code): inject into the renderer,
-main process and backend server, then write small mods against a stable API — without maintaining a fork.
-Your T3 install is never modified.
+<img src="assets/icon.svg" width="112" alt="BetterT3">
+
+# BetterT3
+
+**Mods for [T3 Code](https://github.com/pingdotgg/t3code).** Inject into the renderer, the main process and the backend — then write small mods against one stable API. No fork to maintain. Your install stays untouched.
+
+[![Release](https://img.shields.io/github/v/release/jamji/bettert3?style=flat-square&color=a78bfa)](https://github.com/jamji/bettert3/releases)
+[![License](https://img.shields.io/badge/license-MIT-a78bfa?style=flat-square)](LICENSE)
+[![Platform](https://img.shields.io/badge/Linux-tested-a78bfa?style=flat-square&labelColor=1b1726)](https://github.com/jamji/bettert3/releases)
+[![Platform](https://img.shields.io/badge/macOS%20·%20Windows-untested-5b5470?style=flat-square&labelColor=1b1726)](#platforms)
+
+</div>
+
+---
+
+## Install
+
+**Linux / macOS** — paste in a terminal:
+
+```sh
+curl -L https://github.com/jamji/bettert3/releases/latest/download/install.sh | sh
+```
+
+**Windows** — paste in PowerShell:
+
+```powershell
+irm https://github.com/jamji/bettert3/releases/latest/download/install.ps1 | iex
+```
+
+Then start T3 from the new **BetterT3** shortcut (app launcher, desktop, Start menu, or `~/Applications` on macOS).
+
+Re-run the same command to update. To go back to vanilla: `better-t3 uninstall`.
+
+> Needs [Node.js 22+](https://nodejs.org) and, of course, T3 Code. Downloads are SHA256-verified before anything is installed.
+
+---
+
+## What you get
+
+```
+BetterT3 launcher ──▶ patched copy of T3 (built in ~1 s, your install untouched)
+                        │
+             ┌──────────┴───────────┐
+          renderer ◀────────── main process ──────────▶ backend server
+          the whole UI        window, IPC, spawn       threads, tools, agents
+                        │
+                   your mods ── tiny files, hot-reloaded
+```
+
+| layer | you can | off switch |
+|---|---|---|
+| **Renderer** | restyle anything, patch components, hook network, add UI | `injectRenderer` |
+| **Main process** | window/IPC, spawn behaviour, anything Node can do | `config main off` |
+| **Server** | tool & thread behaviour, feature flags | `injectServer` |
+
+All three are **on by default**. With main off, BetterT3 switches to *CDP mode*: stock T3, nothing patched, renderer only.
+
+A small **`N mods`** badge sits in the corner — click it to see what's loaded, reload, or open the mods folder.
+
+## Write a mod
+
+```sh
+better-t3 new my-mod
+```
+
+```js
+// ~/.better-t3/mods/my-mod/renderer.js — saves, reloads within a second
+BetterT3.register({
+  id: "my-mod",
+  name: "My mod",
+  description: "Does a thing",
+  start(ctx) {
+    ctx.injectCSS("button.primary { border-radius: 999px }");
+    ctx.patch(window, "fetch", (orig) => async (...a) => { console.log(a[0]); return orig(...a); });
+    const el = await ctx.waitFor("nav");           // DOM helpers that survive React
+    ctx.toast("hello from my-mod");
+    return { stop() {} };
+  },
+});
+```
+
+`ctx` gives you `injectCSS`, `patch`, `waitFor`/`observe`, React fiber access (`fiber`, `walkFibers`, `component`), `storage`, `toast`, `log`, and `main(id, method, …)` to call a `host.cjs` / `server.cjs` sibling that runs outside the page. Everything a mod registers is undone when it unloads.
+
+Three example mods ship in `mods/`: `accent-override`, `graphql-inspector`, `host-tools`.
+
+## CLI
+
+```
+better-t3 run                 start T3 with mods
+better-t3 status | log        what's loaded / follow the log
+better-t3 config main off     CDP mode (no patched copy) — 'on' to go back
+better-t3 new <id>            scaffold a mod
+better-t3 rebuild             rebuild the patched copy after a T3 update (automatic anyway)
+better-t3 uninstall
+```
 
 ## How it works
-```
-better-t3 run ──▶ app/<version>/AppRun            patched *copy* of T3 Code (your install is untouched)
-                     │ resources/app.asar: one prepended line → require("host/main.cjs")
-                     ▼
-              ┌── Electron main process ── host/main.cjs
-              │      ├─ webContents.executeJavaScript ─▶ renderer (t3code://app) ◀── loader.js + mods/*/renderer.js
-              │      └─ --require host/server.cjs ─────▶ backend server (threads, tools, agents)
-              └── mods/<id>/host.cjs run inside the main process; renderer mods call them via ctx.main(...)
-```
-Three injection layers, all **on by default**:
 
-| layer | how | opt-out |
-|---|---|---|
-| **Main process** | `host/patch.mjs` builds a copy of the app under `app/<fingerprint>/` (binary + AppRun copied, everything else symlinked, `app.asar` repacked with a single `require` line prepended to `main.cjs`). Your install is never written to; the copy rebuilds automatically after a T3 update. | `better-t3 config main off` → falls back to the **CDP mode** below |
-| **Renderer** | From main: loader injected into the page's main world. In CDP mode: `--remote-debugging-port` + `host/daemon.mjs` attaches from outside (no patched copy, main layer unavailable). | `injectRenderer: false` in `host/config.json` |
-| **Server** | The main hook adds `--require host/server.cjs` to the backend's spawn args only — never to agent runtimes or terminals. | `injectServer: false` in `host/config.json` |
+T3 Code is an Electron app shipped as a signed-off asar. In packaged mode Electron refuses `NODE_OPTIONS=--require` and has `--inspect` disabled, so the main process can only be reached from inside the bundle. T3's asar-integrity fuses are off, so BetterT3 builds a **copy** of the app under `~/.better-t3/app/`: the executable is copied, everything else is symlinked, and `app.asar` is repacked with exactly **one prepended line** — `require("…/host/main.cjs")`. That hook injects the loader into the page (`webContents.executeJavaScript`, so CSP doesn't apply), adds `--require host/server.cjs` to the backend's spawn args only, and reloads mods when files change. The copy is fingerprinted and rebuilt automatically whenever T3 updates; if T3 ever changes its layout, the patcher fails loudly and the launcher falls back to CDP mode instead of starting something broken.
 
-Why the copy: in packaged-app mode Electron refuses `NODE_OPTIONS=--require` and has `--inspect` fuse-disabled,
-so the main process is only reachable from inside the app bundle. T3's asar-integrity fuses are off, which
-makes a one-line, fully reversible patch possible without root.
+## Platforms
 
-**CDP mode** (`config main off`): stock T3 is launched with `--remote-debugging-port`, `host/daemon.mjs`
-attaches from outside and injects the same loader/mods. Nothing patched at all; no main/server layers.
-
-## Layout
-```
-bin/bettert3          CLI: run | install | uninstall | status | stop | daemon | log | new
-host/main.cjs       main-process hook (loaded from the patched copy)
-host/patch.mjs      builds app/<fingerprint>/ — the patched copy of T3
-host/server.cjs     backend-server hook
-host/daemon.mjs     CDP-mode host: attach, inject, hot reload, RPC
-host/loader.js      in-page API: window.T3Mods
-host/server.cjs     server-process hook (for the service route)
-mods/<id>/
-  mod.json          { id, name, description }
-  renderer.js       in-page: T3Mods.register({ id, name, description, start(ctx) { … return { stop() {} } } })
-  host.cjs          optional: module.exports = { methods: { … } }   (daemon side)
-logs/host.log       everything the host and mods log
-state.json          disabled mod ids
-```
-
-## Mod API (`ctx` in `start(ctx)`)
-| member | what |
+| | status |
 |---|---|
-| `injectCSS(css)` | add a `<style>`; removed on unload |
-| `patch(target, key, orig => replacement)` | wrap or replace any property (e.g. `window.fetch`); restored on unload |
-| `waitFor(selector)`, `observe(selector, cb)` | DOM helpers that survive React re-renders |
-| `fiber(el)`, `walkFibers(f, cb)`, `component(el, nameMatch)` | React fiber access for component-level patching |
-| `storage.get/set/remove(key)` | namespaced localStorage |
-| `main(modId, method, ...args)` | RPC to a `host.cjs` method (Promise) |
-| `toast(text)`, `log(...)`, `onUnload(fn)` | UI, logging, lifecycle |
+| **Linux** | tested (Arch, `t3code-bin` 0.1.15, Electron 44). App launcher entry + desktop shortcut. |
+| **macOS** | code paths in place (`~/Applications/BetterT3.app` launcher, `.app` bundle copy) — **not yet tested on a Mac**. Reports welcome. |
+| **Windows** | code paths in place (PowerShell CLI, Start menu + desktop shortcuts, copy-on-no-symlink) — **not yet tested on Windows**. Reports welcome. |
 
-Edits to a `renderer.js` hot-reload within about a second. `bettert3 new <id>` scaffolds a mod.
+If your T3 lives somewhere unusual: `BETTERT3_APPDIR=/path/to/folder-with-resources/app.asar`.
 
-## Use
-```
-git clone https://github.com/jamji/bettert3 ~/.better-t3
-~/.better-t3/bin/better-t3 run        # start T3 with BetterT3 (builds the patched copy on first run, ~1 s)
-~/.better-t3/bin/better-t3 install    # make the GUI launcher do the above (edits only your *user* .desktop entry)
-~/.better-t3/bin/better-t3 status | log
-~/.better-t3 config main off          # CDP mode (no patched copy);  on  to go back
-~/.better-t3/bin/better-t3 uninstall  # back to vanilla
-```
-Tested on Linux (Arch, t3code-bin 0.1.15, Electron 44). macOS/Windows: the injection approach is the
-same; `patch.mjs` paths and the launcher need porting.
+---
 
-## Security note
-In CDP mode the debugging port is a full control channel to the app for any local process (it binds
-to 127.0.0.1 only). In either mode mods run with your privileges in the page, the main process, the
-server and the daemon: only install ones you've read. BetterT3 is not affiliated with T3 Code; a T3
-update can change the bundle layout, in which case `patch.mjs` fails loudly and `run` falls back to CDP
-mode instead of launching something broken.
+BetterT3 is an independent community project, not affiliated with T3 Code. Mods run with your privileges — only install ones you've read.

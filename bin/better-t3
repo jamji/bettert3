@@ -9,6 +9,7 @@ BT3_ICON="$HOME/.local/share/icons/hicolor/scalable/apps/bettert3.svg"
 WM_CLASS="$(grep -m1 '^StartupWMClass=' /usr/share/applications/t3code.desktop 2>/dev/null | cut -d= -f2)"; WM_CLASS="${WM_CLASS:-com.t3tools.T3Code}"
 # ~/Desktop if it exists and is a real XDG desktop dir (skipped on tiling WMs without one)
 DESKDIR="$(xdg-user-dir DESKTOP 2>/dev/null || true)"; [ -n "$DESKDIR" ] && [ -d "$DESKDIR" ] || DESKDIR=""
+case "$(uname -s)" in Darwin) OS=macos; MAC_APP="$HOME/Applications/BetterT3.app";; *) OS=linux;; esac
 PORT="$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1])).get("cdpPort",9333))' "$ROOT/host/config.json" 2>/dev/null || echo 9333)"
 NODE="$(command -v node || true)"
 cfg() { python3 - "$ROOT/host/config.json" "$1" <<'PY' 2>/dev/null || true
@@ -37,7 +38,9 @@ case "$cmd" in
     if [ "$MAIN" = "true" ]; then
       APPDIR_LAUNCH="$("$NODE" "$ROOT/host/patch.mjs" --print-dir 2>/dev/null)" || { echo "better-t3: could not build the patched app; falling back to CDP mode" >&2; MAIN=false; }
     fi
-    if [ "$MAIN" = "true" ]; then exec env -u ELECTRON_RUN_AS_NODE "$APPDIR_LAUNCH/AppRun" "$@"; fi
+    if [ "$MAIN" = "true" ]; then
+      if [ "$OS" = macos ]; then exec env -u ELECTRON_RUN_AS_NODE "$NODE" "$ROOT/host/launch.mjs" "$@"; fi
+      exec env -u ELECTRON_RUN_AS_NODE "$APPDIR_LAUNCH/AppRun" "$@"; fi
     ensure_daemon; exec env -u ELECTRON_RUN_AS_NODE "$APP" --remote-debugging-port="$PORT" "$@" ;;
   config)
     case "${1:-}" in
@@ -62,6 +65,28 @@ PY
     echo "mods:    $(ls "$ROOT/mods" 2>/dev/null | tr '\n' ' ')"
     ;;
   install)
+    if [ "$OS" = macos ]; then
+      # macOS: a tiny .app in ~/Applications that starts the patched copy. Drag it to the Dock if you like.
+      mkdir -p "$MAC_APP/Contents/MacOS"
+      cat > "$MAC_APP/Contents/Info.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>CFBundleName</key><string>BetterT3</string>
+  <key>CFBundleDisplayName</key><string>BetterT3</string>
+  <key>CFBundleIdentifier</key><string>dev.bettert3.launcher</string>
+  <key>CFBundleExecutable</key><string>BetterT3</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleIconFile</key><string>icon</string>
+</dict></plist>
+PLIST
+      { printf '#!/bin/sh\nexec "%%s" "%%s/host/launch.mjs"\n' "$NODE" "$ROOT"; } > "$MAC_APP/Contents/MacOS/BetterT3"; chmod +x "$MAC_APP/Contents/MacOS/BetterT3"
+      if command -v rsvg-convert >/dev/null 2>&1 && command -v iconutil >/dev/null 2>&1; then
+        mkdir -p "$MAC_APP/icon.iconset"; for i in 16 32 128 256 512; do rsvg-convert -w $i -h $i "$ROOT/assets/icon.svg" -o "$MAC_APP/icon.iconset/icon_${i}x${i}.png"; cp "$MAC_APP/icon.iconset/icon_${i}x${i}.png" "$MAC_APP/icon.iconset/icon_${i}x${i}@2x.png"; done
+        mkdir -p "$MAC_APP/Contents/Resources"; iconutil -c icns "$MAC_APP/icon.iconset" -o "$MAC_APP/Contents/Resources/icon.icns" 2>/dev/null; rm -rf "$MAC_APP/icon.iconset"
+      fi
+      echo "Installed: $MAC_APP  — start T3 with it.  (undo: better-t3 uninstall)"; exit 0
+    fi
     # 1) BetterT3's own launcher entry (always) — survives T3 rewriting its own entry.
     mkdir -p "$(dirname "$BT3_DESKTOP")" "$(dirname "$BT3_ICON")" "$HOME/.local/share/applications"
     cp "$ROOT/assets/icon.svg" "$BT3_ICON"
@@ -88,6 +113,7 @@ DESK
     echo "Restart T3 Code to load mods.  (undo: better-t3 uninstall)"
     ;;
   uninstall)
+    [ "$OS" = macos ] && { rm -rf "$MAC_APP"; stop_daemon; echo "Launcher removed."; exit 0; }
     rm -f "$BT3_DESKTOP" "$BT3_ICON"; [ -n "$DESKDIR" ] && rm -f "$DESKDIR/BetterT3.desktop"
     update-desktop-database "$HOME/.local/share/applications" 2>/dev/null || true
     stop_daemon; echo "Launchers removed. Restart T3 Code to run vanilla."

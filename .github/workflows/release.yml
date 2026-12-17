@@ -1,0 +1,25 @@
+name: release
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Syntax check
+        shell: bash
+        run: |
+          node --check host/patch.mjs && node --check host/launch.mjs && node --check host/daemon.mjs && node --check host/loader.js && node --check host/main.cjs && node --check host/server.cjs
+          bash -n bin/better-t3 && sh -n install.sh
+      - name: Patcher dry-run (expect a clear "T3 Code not found" on CI runners)
+        shell: bash
+        run: node host/patch.mjs --print-exe || true
