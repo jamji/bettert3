@@ -138,18 +138,11 @@
   };
 
   // ---------- badge (shadow DOM so T3's CSS can't clobber it, and vice versa) --------------------
-  let host = null, badge = null;
+  let host = null;
   const css = `
-    :host{all:initial;position:fixed;right:14px;bottom:14px;z-index:2147483647;font:12px/1.45 var(--font-sans,-apple-system,BlinkMacSystemFont,Inter,Segoe UI,system-ui,sans-serif);color-scheme:light dark}
-    .badge{display:flex;align-items:center;gap:6px;padding:4px 9px 4px 7px;border-radius:999px;cursor:pointer;user-select:none;
-      background:color-mix(in srgb,Canvas 85%,transparent);color:CanvasText;border:1px solid color-mix(in srgb,CanvasText 16%,transparent);backdrop-filter:blur(10px);
-      box-shadow:0 4px 16px rgba(0,0,0,.22);opacity:.45;transition:opacity .15s,transform .15s}
-    .badge:hover{opacity:1;transform:translateY(-1px)}
-    .badge svg{width:13px;height:13px;display:block}
-    .badge b{font-weight:600;font-size:11px}
-    .dot{width:6px;height:6px;border-radius:50%;background:#22c55e;box-shadow:0 0 6px #22c55e}
-    .toast{position:absolute;right:0;bottom:34px;max-width:360px;padding:8px 11px;border-radius:10px;background:color-mix(in srgb,Canvas 95%,transparent);color:CanvasText;border:1px solid color-mix(in srgb,CanvasText 20%,transparent);box-shadow:0 8px 24px rgba(0,0,0,.3);opacity:0;transform:translateY(6px);transition:all .18s;pointer-events:none}
-    .toast.show{opacity:1;transform:none}
+    :host{all:initial;position:fixed;left:0;top:0;width:0;height:0;z-index:2147483647;pointer-events:none;font:12px/1.45 var(--font-sans,-apple-system,BlinkMacSystemFont,Inter,Segoe UI,system-ui,sans-serif);color-scheme:light dark}
+    .toast{pointer-events:auto;position:fixed;left:50%;bottom:22px;transform:translateX(-50%);max-width:360px;padding:8px 11px;border-radius:10px;background:color-mix(in srgb,Canvas 95%,transparent);color:CanvasText;border:1px solid color-mix(in srgb,CanvasText 20%,transparent);box-shadow:0 8px 24px rgba(0,0,0,.3);opacity:0;transform:translateY(6px);transition:all .18s;pointer-events:none}
+    .toast.show{opacity:1;transform:translateX(-50%)}
   `;
   const MARK = `<svg viewBox="0 0 24 24" fill="none"><path d="M9 3h6a2 2 0 0 1 2 2v2.2a3.5 3.5 0 1 1 0 6.6V18a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2v-2.2a3.5 3.5 0 1 0 0-6.6V5a2 2 0 0 1 2-2z" fill="url(#bt3g)"/><defs><linearGradient id="bt3g" x1="4" y1="3" x2="20" y2="21"><stop stop-color="#a78bfa"/><stop offset="1" stop-color="#7c3aed"/></linearGradient></defs></svg>`;
   const ensureHost = () => {
@@ -157,10 +150,8 @@
     host = document.createElement("div"); host.id = "bettert3-root";
     const root = host.attachShadow({ mode: "open" });
     const style = document.createElement("style"); style.textContent = css; root.appendChild(style);
-    badge = document.createElement("div"); badge.className = "badge"; badge.title = `${BRAND} — settings (Alt+Shift+B)`;
     const toastEl = document.createElement("div"); toastEl.className = "toast";
-    badge.addEventListener("click", () => (window.BetterT3._ui ? window.BetterT3._ui.open() : toast("BetterT3 UI not loaded")));
-    root.append(badge, toastEl);
+    root.append(toastEl);
     host._toast = toastEl;
     const mount = () => (document.body || document.documentElement).appendChild(host);
     if (document.body) mount(); else document.addEventListener("DOMContentLoaded", mount, { once: true });
@@ -170,11 +161,40 @@
       new MutationObserver(() => { if (!host.isConnected && document.body) document.body.appendChild(host); }).observe(document.documentElement, { childList: true, subtree: true });
     };
     guardRoot();
+    ensureMark();
+    const markObs = new MutationObserver(() => ensureMark());
+    const obsRoot = () => document.body ? markObs.observe(document.body, { childList: true, subtree: true }) : setTimeout(obsRoot, 50);
+    obsRoot();
+  };
+  // The mark sits in T3's own sidebar header, right after the "T3 Code" title link, so it reads as
+  // part of the title and covers nothing. Re-attached if React re-renders the header.
+  const TITLE_LINK = 'a[aria-label="T3 Code home"]';
+  const ensureMark = () => {
+    if (!document.body) return;
+    const link = document.querySelector(TITLE_LINK);
+    const existing = document.querySelector("[data-bettert3-mark]");
+    if (!link) { if (existing) existing.remove(); return; }   // no header (onboarding, dialogs) → no mark
+    if (existing && existing.parentElement === link.parentElement) return;
+    if (existing) existing.remove();
+    if (!document.getElementById("bettert3-mark-style")) {
+      const st = document.createElement("style"); st.id = "bettert3-mark-style";
+      st.textContent = `[data-bettert3-mark]{display:inline-flex;align-items:center;gap:5px;margin-left:4px;padding:1px 8px 1px 7px;border-radius:999px;font-size:10.5px;line-height:16px;font-weight:600;letter-spacing:.02em;white-space:nowrap;cursor:pointer;user-select:none;color:inherit;opacity:.6;border:1px solid color-mix(in srgb,currentColor 22%,transparent);background:color-mix(in srgb,currentColor 7%,transparent);transition:opacity .15s,background .15s}
+[data-bettert3-mark]:hover{opacity:1;background:color-mix(in srgb,currentColor 12%,transparent)}
+[data-bettert3-mark] svg{width:11px;height:11px;display:block;opacity:.9}
+[data-bettert3-mark] .n{font-weight:500;opacity:.7;font-size:10px}`;
+      (document.head || document.documentElement).appendChild(st);
+    }
+    const mark = document.createElement("span");
+    mark.dataset.bettert3Mark = ""; mark.title = `${BRAND} — settings (Alt+Shift+B)`; mark.setAttribute("role", "button");
+    mark.innerHTML = `${MARK}<span>BetterT3</span><span class="n"></span>`;
+    mark.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); window.BetterT3._ui ? window.BetterT3._ui.open() : toast("BetterT3 UI not loaded"); });
+    link.insertAdjacentElement("afterend", mark);
+    renderBadge();
   };
   const renderBadge = () => {
-    if (!badge) return;
     const n = mods.size, bad = [...mods.values()].filter((e) => e.error).length;
-    badge.innerHTML = `<span class="dot"${bad ? ' style="background:#ef4444;box-shadow:0 0 6px #ef4444"' : ""}></span>${MARK}<b>${n}</b>`;
+    const el = document.querySelector("[data-bettert3-mark] .n"); if (el) el.textContent = n ? `${bad ? "!" : ""}${n}` : "";
+    const mark = document.querySelector("[data-bettert3-mark]"); if (mark) mark.title = `${BRAND} — settings (Alt+Shift+B)\u00b7 ${n} mod${n === 1 ? "" : "s"}${bad ? `, ${bad} with errors` : ""}`;
   };
   let toastTimer = 0;
   const toast = (text, ms = 3500) => {
