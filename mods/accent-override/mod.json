@@ -1,1 +1,1 @@
-{ "id": "accent-override", "name": "Accent override", "description": "Force the UI accent colour", "version": "1.1.0", "author": "BetterT3", "icon": "🎨" }
+{ "id": "accent-override", "name": "Accent override", "description": "Force the UI accent colour (opt-in example mod)", "version": "1.1.0", "author": "BetterT3", "icon": "🎨", "enabledByDefault": false }

@@ -32,10 +32,12 @@ const createCore = ({ root, openPath, openExternal, info }) => {
   const CUSTOM_CSS = path.join(ROOT, "custom.css"), STATE_FILE = path.join(ROOT, "state.json"), LOG_FILE = path.join(ROOT, "logs", "host.log");
   const version = () => { try { return fs.readFileSync(path.join(ROOT, "VERSION"), "utf8").trim(); } catch { return "dev"; } };
   const exists = (f) => { try { return fs.existsSync(f); } catch { return false; } };
-  const readState = () => { const s = readJSON(STATE_FILE, {}); return { ...s, disabled: Array.isArray(s.disabled) ? s.disabled : [], themes: Array.isArray(s.themes) ? s.themes : [] }; };
+  const readState = () => { const s = readJSON(STATE_FILE, {}); return { ...s, disabled: Array.isArray(s.disabled) ? s.disabled : [], enabled: Array.isArray(s.enabled) ? s.enabled : [], themes: Array.isArray(s.themes) ? s.themes : [] }; };
   const writeState = (s) => { try { fs.mkdirSync(ROOT, { recursive: true }); const tmp = STATE_FILE + ".tmp"; fs.writeFileSync(tmp, JSON.stringify({ ...s, disabled: [...new Set(s.disabled)], themes: [...new Set(s.themes)] }, null, 2)); fs.renameSync(tmp, STATE_FILE); } catch {} return s; };
-  const isEnabled = (id) => !readState().disabled.includes(id);
-  const setEnabled = (id, enabled) => { const s = readState(); s.disabled = s.disabled.filter((x) => x !== id); if (!enabled) s.disabled.push(id); return writeState(s); };
+  // Mods are on unless disabled. A mod.json with "enabledByDefault": false is opt-in: it must be in state.enabled.
+  const isOptIn = (id) => modMeta(id).enabledByDefault === false;
+  const isEnabled = (id) => { const s = readState(); if (s.disabled.includes(id)) return false; return isOptIn(id) ? s.enabled.includes(id) : true; };
+  const setEnabled = (id, enabled) => { const s = readState(); s.disabled = s.disabled.filter((x) => x !== id); s.enabled = s.enabled.filter((x) => x !== id); if (!enabled) s.disabled.push(id); else if (isOptIn(id)) s.enabled.push(id); return writeState(s); };
 
   // ---- mods -----------------------------------------------------------------------------------------
   const modMeta = (id) => readJSON(path.join(MODS_DIR, id, "mod.json"), {}) || {};
