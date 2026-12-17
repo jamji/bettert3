@@ -29,6 +29,22 @@ ensure_daemon() {
     ELECTRON_RUN_AS_NODE=1 nohup "$APP" "$ROOT/host/daemon.mjs" >>"$ROOT/logs/daemon.out" 2>&1 & fi
   disown; sleep 0.6; daemon_alive && echo "daemon started (pid $(cat "$ROOT/run/daemon.pid"))"
 }
+# Main-process instances of T3 whose executable is NOT a BetterT3 copy (= running vanilla).
+vanilla_pids() { for p in $(pgrep -x t3code 2>/dev/null); do
+  tr '\0' ' ' <"/proc/$p/cmdline" 2>/dev/null | grep -q -- '--type=\|bin.mjs\|--input-type' && continue
+  case "$(readlink -f "/proc/$p/exe" 2>/dev/null)" in "$ROOT"/app/*) ;; *) [ "$p" != "$$" ] && echo "$p";; esac
+done; }
+notify() { command -v notify-send >/dev/null 2>&1 && notify-send -a BetterT3 -i bettert3 "BetterT3" "$1" >/dev/null 2>&1 || true; }
+# T3's single-instance lock makes a second launch just focus the existing window, so a vanilla
+# instance must be quit first. Graceful SIGTERM (Electron runs before-quit), then wait for exit.
+replace_vanilla() {
+  local pids; pids="$(vanilla_pids | tr '\n' ' ')"; [ -z "$pids" ] && return 0
+  notify "T3 Code is running without mods — restarting it with BetterT3…"
+  echo "better-t3: T3 Code is running without mods (pid $pids); restarting it with mods" >&2
+  kill -TERM $pids 2>/dev/null
+  for _ in $(seq 1 100); do vanilla_pids | grep -q . || return 0; sleep 0.1; done
+  kill -KILL $(vanilla_pids) 2>/dev/null; sleep 1
+}
 stop_daemon() { if daemon_alive; then kill "$(cat "$ROOT/run/daemon.pid")"; echo "daemon stopped"; else echo "daemon not running"; fi; }
 
 case "$cmd" in
@@ -39,6 +55,7 @@ case "$cmd" in
       APPDIR_LAUNCH="$("$NODE" "$ROOT/host/patch.mjs" --print-dir 2>/dev/null)" || { echo "better-t3: could not build the patched app; falling back to CDP mode" >&2; MAIN=false; }
     fi
     if [ "$MAIN" = "true" ]; then
+      replace_vanilla
       if [ "$OS" = macos ]; then exec env -u ELECTRON_RUN_AS_NODE "$NODE" "$ROOT/host/launch.mjs" "$@"; fi
       exec env -u ELECTRON_RUN_AS_NODE "$APPDIR_LAUNCH/AppRun" "$@"; fi
     ensure_daemon; exec env -u ELECTRON_RUN_AS_NODE "$APP" --remote-debugging-port="$PORT" "$@" ;;
