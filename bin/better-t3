@@ -60,7 +60,7 @@ replace_vanilla() {
 in_place_state() {  # prints: none | active | stale
   local cur; cur="$(sha256sum "$ORIGIN_ASAR" 2>/dev/null | cut -c1-64)"; [ -n "$cur" ] || { echo none; return; }
   local b; for b in "$BACKUP_DIR"/*.orig; do [ -f "$b" ] || continue
-    local meta="${b%.orig}.meta"; [ -f "$meta" ] || continue
+    local meta="$b.meta"; [ -f "$meta" ] || continue
     local want; want="$(sed -n 's/^patched_sha256=//p' "$meta")"
     if [ "$cur" = "$want" ]; then echo active; return; fi
   done; echo none
@@ -102,6 +102,10 @@ case "$cmd" in
     # Otherwise: stock app + CDP daemon.
     if [ "$MAIN" = "true" ]; then
       APPDIR_LAUNCH="$("$NODE" "$ROOT/host/patch.mjs" --print-dir 2>/dev/null)" || { echo "better-t3: could not build the patched app; falling back to CDP mode" >&2; MAIN=false; }
+    fi
+    if [ "$MAIN" = "true" ] && [ "$(in_place_state)" = active ]; then
+      # T3's own install is patched: launch it natively, nothing to build.
+      replace_vanilla; exec env -u ELECTRON_RUN_AS_NODE "$ORIGIN_DIR/t3code" "$@"
     fi
     if [ "$MAIN" = "true" ]; then
       replace_vanilla
