@@ -4,11 +4,20 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 APP="/opt/t3code-bin/t3code"
 DESKTOP_USER="$HOME/.local/share/applications/com.t3tools.T3Code.desktop"
-MARK="# T3Mods: launcher hook"
+BT3_DESKTOP="$HOME/.local/share/applications/bettert3.desktop"
+BT3_ICON="$HOME/.local/share/icons/hicolor/scalable/apps/bettert3.svg"
+WM_CLASS="$(grep -m1 '^StartupWMClass=' /usr/share/applications/t3code.desktop 2>/dev/null | cut -d= -f2)"; WM_CLASS="${WM_CLASS:-com.t3tools.T3Code}"
+# ~/Desktop if it exists and is a real XDG desktop dir (skipped on tiling WMs without one)
+DESKDIR="$(xdg-user-dir DESKTOP 2>/dev/null || true)"; [ -n "$DESKDIR" ] && [ -d "$DESKDIR" ] || DESKDIR=""
 PORT="$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1])).get("cdpPort",9333))' "$ROOT/host/config.json" 2>/dev/null || echo 9333)"
 NODE="$(command -v node || true)"
-cfg() { python3 -c 'import json,sys;d=json.load(open(sys.argv[1]));print(d.get(sys.argv[2],"").lower() if isinstance(d.get(sys.argv[2]),bool) else d.get(sys.argv[2],""))' "$ROOT/host/config.json" "$1" 2>/dev/null; }
-MAIN="$(cfg mainInjection)"; [ -z "$MAIN" ] && MAIN=true
+cfg() { python3 - "$ROOT/host/config.json" "$1" <<'PY' 2>/dev/null || true
+import json, sys
+v = json.load(open(sys.argv[1])).get(sys.argv[2])
+print({True: "true", False: "false"}.get(v, v if v is not None else ""))
+PY
+}
+MAIN="$(cfg mainInjection)"; MAIN="${MAIN:-true}"   # main-process injection is ON by default
 cmd="${1:-help}"; shift || true
 
 daemon_alive() { local pid; pid="$(cat "$ROOT/run/daemon.pid" 2>/dev/null || true)"; [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; }
@@ -48,28 +57,40 @@ PY
     echo -n "daemon:  "; daemon_alive && echo "running (pid $(cat "$ROOT/run/daemon.pid"))" || echo "not running"
     echo -n "cdp:     "; curl -s -m 1 "http://127.0.0.1:$PORT/json/version" >/dev/null && echo "T3 reachable on :$PORT" || echo "T3 not launched with --remote-debugging-port=$PORT"
     echo -n "main:    "; [ "$MAIN" = "true" ] && echo "injected via patched app copy ($(ls -d "$ROOT"/app/*/ 2>/dev/null | wc -l) built)" || echo "off (CDP mode)"
-    echo -n "desktop: "; grep -q 'bin/better-t3 run' "$DESKTOP_USER" 2>/dev/null && echo "hooked (user entry)" || echo "not hooked"
+    echo -n "launcher: "; [ -f "$BT3_DESKTOP" ] && echo "BetterT3 entry installed ($(grep -c . "$BT3_DESKTOP") lines)" || echo "not installed (run: better-t3 install)"
+    echo -n "desktop:  "; [ -n "$DESKDIR" ] && [ -f "$DESKDIR/BetterT3.desktop" ] && echo "$DESKDIR/BetterT3.desktop" || echo "no shortcut"
     echo "mods:    $(ls "$ROOT/mods" 2>/dev/null | tr '\n' ' ')"
     ;;
   install)
-    # Make the GUI launcher start T3 through better-t3. Idempotent; only the *user* desktop entry is edited.
-    mkdir -p "$(dirname "$DESKTOP_USER")"
-    [ -f "$DESKTOP_USER" ] || cp /usr/share/applications/t3code.desktop "$DESKTOP_USER"
-    [ -f "$DESKTOP_USER.pre-bettert3" ] || cp "$DESKTOP_USER" "$DESKTOP_USER.pre-bettert3"
-    python3 - "$DESKTOP_USER" "$ROOT" <<'PY'
-import re, sys
-p, root = sys.argv[1], sys.argv[2]
-s = open(p + ".pre-bettert3").read()
-s = re.sub(r"^Exec=.*$", f"# T3Mods: launcher hook\nExec={root}/bin/better-t3 run %U", s, count=1, flags=re.M)
-open(p, "w").write(s)
-PY
-    update-desktop-database "$(dirname "$DESKTOP_USER")" 2>/dev/null || true
-    echo "Installed. Restart T3 Code to load mods.  (undo: bettert3 uninstall)"
+    # 1) BetterT3's own launcher entry (always) — survives T3 rewriting its own entry.
+    mkdir -p "$(dirname "$BT3_DESKTOP")" "$(dirname "$BT3_ICON")" "$HOME/.local/share/applications"
+    cp "$ROOT/assets/icon.svg" "$BT3_ICON"
+    cat > "$BT3_DESKTOP" <<DESK
+[Desktop Entry]
+Type=Application
+Name=BetterT3
+Comment=T3 Code with the BetterT3 mod layer
+Exec=$ROOT/bin/better-t3 run %U
+Terminal=false
+Icon=bettert3
+StartupWMClass=$WM_CLASS
+Categories=Development;
+X-BetterT3=true
+DESK
+    chmod +x "$BT3_DESKTOP"
+    # 2) Desktop shortcut, if there is a desktop directory.
+    if [ -n "$DESKDIR" ]; then cp "$BT3_DESKTOP" "$DESKDIR/BetterT3.desktop"; chmod +x "$DESKDIR/BetterT3.desktop"; fi
+    update-desktop-database "$HOME/.local/share/applications" 2>/dev/null || true
+    gtk-update-icon-cache -f -t "$HOME/.local/share/icons" 2>/dev/null || true
+    echo "Installed:"
+    echo "  • $BT3_DESKTOP"
+    [ -n "$DESKDIR" ] && echo "  • $DESKDIR/BetterT3.desktop"
+    echo "Restart T3 Code to load mods.  (undo: better-t3 uninstall)"
     ;;
   uninstall)
-    if [ -f "$DESKTOP_USER.pre-bettert3" ]; then mv "$DESKTOP_USER.pre-bettert3" "$DESKTOP_USER"; fi
-    update-desktop-database "$(dirname "$DESKTOP_USER")" 2>/dev/null || true
-    stop_daemon; echo "Launcher restored. Restart T3 Code to run vanilla."
+    rm -f "$BT3_DESKTOP" "$BT3_ICON"; [ -n "$DESKDIR" ] && rm -f "$DESKDIR/BetterT3.desktop"
+    update-desktop-database "$HOME/.local/share/applications" 2>/dev/null || true
+    stop_daemon; echo "Launchers removed. Restart T3 Code to run vanilla."
     ;;
   log)   touch "$ROOT/logs/host.log"; tail -n 40 -f "$ROOT/logs/host.log" ;;
   new)   # bettert3 new <id> "Name" "Description"

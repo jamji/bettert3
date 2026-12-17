@@ -1,0 +1,21 @@
+# AUR-style package for BetterT3. Build with: makepkg -si   (or submit to AUR)
+pkgname=bettert3
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="BetterDiscord-style mod layer for T3 Code (renderer, main process and server injection)"
+arch=('any')
+url="https://github.com/jamji/bettert3"
+license=('MIT')
+depends=('nodejs>=22' 'python' 'tar' 'curl')
+optdepends=('t3code-bin: T3 Code itself')
+source=("$pkgname-$pkgver.tar.gz::https://github.com/jamji/$pkgname/archive/refs/tags/v$pkgver.tar.gz")
+sha256sums=('SKIP')  # replace with: makepkg -g
+package() {
+  cd "$pkgname-$pkgver"
+  install -Dm644 README.md LICENSE -t "$pkgdir/usr/share/doc/$pkgname"
+  mkdir -p "$pkgdir/usr/lib/$pkgname"
+  cp -r bin host mods assets VERSION "$pkgdir/usr/lib/$pkgname/"
+  chmod +x "$pkgdir/usr/lib/$pkgname/bin/better-t3"
+  # per-user state (patched app copy, logs) lives in ~/.better-t3; the launcher uses the repo root.
+  ln -sf /usr/lib/$pkgname/bin/better-t3 "$pkgdir/usr/bin/better-t3"
+}

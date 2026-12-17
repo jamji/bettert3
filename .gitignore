@@ -5,3 +5,4 @@ run/
 state.json
 *.pre-bettert3
 node_modules/
+dist/

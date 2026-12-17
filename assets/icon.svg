@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1b1726"/><stop offset="1" stop-color="#0b0a10"/>
+    </linearGradient>
+    <linearGradient id="a" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#a78bfa"/><stop offset="1" stop-color="#7c3aed"/>
+    </linearGradient>
+  </defs>
+  <rect x="16" y="16" width="480" height="480" rx="112" fill="url(#g)" stroke="#2a2440" stroke-width="8"/>
+  <!-- puzzle piece -->
+  <path fill="url(#a)" d="M150 150h72c-6-10-10-22-10-34 0-30 22-52 50-52s50 22 50 52c0 12-4 24-10 34h72c11 0 20 9 20 20v72c10-6 22-10 34-10 30 0 52 22 52 50s-22 50-52 50c-12 0-24-4-34-10v72c0 11-9 20-20 20H150c-11 0-20-9-20-20V170c0-11 9-20 20-20z" transform="translate(-6 6) scale(0.96)"/>
+  <text x="256" y="296" text-anchor="middle" font-family="Inter,Segoe UI,system-ui,sans-serif" font-weight="800" font-size="150" fill="#0b0a10">T3</text>
+</svg>
