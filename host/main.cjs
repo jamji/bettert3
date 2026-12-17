@@ -67,11 +67,14 @@
     const mtimes = new Map();
     const scan = () => { const out = []; for (const id of rendererModIds()) { const f = path.join(MODS_DIR, id, "renderer.js"); const t = fs.statSync(f).mtimeMs; if (mtimes.has(f) && mtimes.get(f) !== t) out.push(id); mtimes.set(f, t); } return out; };
     scan();
-    electron.app.on("web-contents-created", (_e, wc) => wc.on("dom-ready", async () => {
+    electron.app.on("web-contents-created", (_e, wc) => {
+      wc.on("did-start-loading", () => injected.delete(wc)); // a new document needs a fresh injection
+      wc.on("dom-ready", async () => {
       if (!APP_URL.test(wc.getURL()) || injected.has(wc)) return;
       injected.add(wc); wc.on("destroyed", () => injected.delete(wc));
       await exec(wc, loaderSrc()); await startMods(wc); log("renderer injected");
-    }));
+      });
+    });
     setInterval(async () => {
       for (const wc of appContents()) { if (!injected.has(wc)) { injected.add(wc); await exec(wc, loaderSrc()); await startMods(wc); } const msgs = await wc.executeJavaScript("window.BetterT3 ? window.BetterT3._drain() : []", true).catch(() => []); for (const m of msgs || []) await handle(wc, m); }
       for (const id of scan()) if (isEnabled(id)) for (const wc of appContents()) { await stopMod(wc, id); await startMod(wc, id); log("hot reloaded", id); }

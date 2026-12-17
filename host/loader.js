@@ -96,14 +96,13 @@
   // ---------- panel (shadow DOM so T3's CSS can't clobber it, and vice versa) --------------------
   let host = null, badge = null, panel = null;
   const css = `
-    :host{all:initial;position:fixed;right:14px;bottom:14px;z-index:2147483647;font:12px/1.45 -apple-system,BlinkMacSystemFont,Inter,Segoe UI,system-ui,sans-serif;color-scheme:light dark}
-    .badge{position:absolute;right:0;bottom:0;display:flex;align-items:center;gap:6px;padding:5px 10px;border-radius:999px;cursor:pointer;user-select:none;
-      background:color-mix(in srgb,Canvas 88%,transparent);color:CanvasText;border:1px solid color-mix(in srgb,CanvasText 18%,transparent);backdrop-filter:blur(10px);
-      box-shadow:0 4px 16px rgba(0,0,0,.25);opacity:.55;transition:opacity .15s}
-    .badge:hover{opacity:1}
-    .badge b{font-weight:600}
-    .dot{width:7px;height:7px;border-radius:50%;background:#22c55e;box-shadow:0 0 6px #22c55e}
-    .panel{position:absolute;right:0;bottom:34px;width:300px;max-height:60vh;overflow:auto;border-radius:12px;padding:10px;
+    :host{all:initial;position:fixed;left:10px;top:10px;z-index:2147483647;font:12px/1.45 -apple-system,BlinkMacSystemFont,Inter,Segoe UI,system-ui,sans-serif;color-scheme:light dark}
+    .badge{position:absolute;left:0;top:0;display:flex;align-items:center;gap:6px;padding:3px 9px 3px 8px;border-radius:999px;cursor:pointer;user-select:none;
+      background:color-mix(in srgb,Canvas 72%,transparent);color:CanvasText;border:1px solid color-mix(in srgb,CanvasText 14%,transparent);backdrop-filter:blur(10px);
+      font-size:11px;font-weight:600;letter-spacing:.02em;opacity:.55;transition:opacity .15s, background .15s}
+    .badge:hover{opacity:1;background:color-mix(in srgb,Canvas 92%,transparent)}
+    .dot{width:6px;height:6px;border-radius:50%;background:#8b5cf6;box-shadow:0 0 6px #8b5cf6}
+    .panel{position:absolute;left:0;top:30px;width:300px;max-height:60vh;overflow:auto;border-radius:12px;padding:10px;
       background:color-mix(in srgb,Canvas 94%,transparent);color:CanvasText;border:1px solid color-mix(in srgb,CanvasText 18%,transparent);backdrop-filter:blur(14px);
       box-shadow:0 12px 40px rgba(0,0,0,.35)}
     .panel h3{margin:2px 4px 8px;font-size:12px;letter-spacing:.04em;text-transform:uppercase;opacity:.6}
@@ -120,7 +119,7 @@
     .acts button{flex:1;font:inherit;padding:5px 6px;border-radius:7px;cursor:pointer;border:1px solid color-mix(in srgb,CanvasText 20%,transparent);background:transparent;color:inherit}
     .acts button:hover{background:color-mix(in srgb,CanvasText 8%,transparent)}
     .empty{opacity:.55;padding:8px}
-    .toast{position:absolute;left:0;bottom:34px;right:0;padding:8px 10px;border-radius:9px;background:color-mix(in srgb,Canvas 95%,transparent);color:CanvasText;border:1px solid color-mix(in srgb,CanvasText 20%,transparent);box-shadow:0 8px 24px rgba(0,0,0,.3);opacity:0;transform:translateY(6px);transition:all .18s;pointer-events:none}
+    .toast{position:absolute;left:0;top:30px;right:0;padding:8px 10px;border-radius:9px;background:color-mix(in srgb,Canvas 95%,transparent);color:CanvasText;border:1px solid color-mix(in srgb,CanvasText 20%,transparent);box-shadow:0 8px 24px rgba(0,0,0,.3);opacity:0;transform:translateY(6px);transition:all .18s;pointer-events:none}
     .toast.show{opacity:1;transform:none}
   `;
   const ensureHost = () => {
@@ -146,7 +145,7 @@
   const renderBadge = () => {
     if (!badge) return;
     const n = mods.size;
-    badge.innerHTML = `<span class="dot"></span><b>${n}</b> mod${n === 1 ? "" : "s"}`;
+    badge.innerHTML = `<span class="dot"></span>BetterT3${n ? ` <span style="opacity:.6;font-weight:500">${n}</span>` : ""}`;
   };
   const renderPanel = () => {
     if (!panel) return;

@@ -57,7 +57,7 @@ BetterT3 launcher ──▶ patched copy of T3 (built in ~1 s, your install unto
 
 All three are **on by default**. With main off, BetterT3 switches to *CDP mode*: stock T3, nothing patched, renderer only.
 
-A small **`N mods`** badge sits in the corner — click it to see what's loaded, reload, or open the mods folder.
+A small **`● BetterT3`** mark sits top-left — proof at a glance that T3 is modded. Click it to see what's loaded, reload, or open the mods folder.
 
 ## Write a mod
 
