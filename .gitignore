@@ -7,3 +7,4 @@ state.json
 node_modules/
 dist/
 backup/
+custom.css

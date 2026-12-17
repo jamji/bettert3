@@ -15,6 +15,7 @@ const LOG_FILE = path.join(ROOT, "logs", "host.log");
 const STATE_FILE = path.join(ROOT, "state.json");
 const RUN_DIR = path.join(ROOT, "run");
 const require = createRequire(import.meta.url);
+const { createCore } = require("./core.cjs");
 const cfg = (() => { try { return JSON.parse(fs.readFileSync(path.join(HOST, "config.json"), "utf8")); } catch { return {}; } })();
 const PORT = Number(process.env.T3MODS_CDP_PORT || cfg.cdpPort || 9333);
 const BRAND = cfg.brand || "BetterT3";
@@ -26,9 +27,11 @@ const log = (...a) => {
   try { fs.mkdirSync(path.dirname(LOG_FILE), { recursive: true }); fs.appendFileSync(LOG_FILE, line + "\n"); } catch {}
   console.log(line);
 };
-const readState = () => { try { return JSON.parse(fs.readFileSync(STATE_FILE, "utf8")); } catch { return {}; } };
-const writeState = (s) => fs.writeFileSync(STATE_FILE, JSON.stringify(s, null, 2));
-const isEnabled = (id) => !(readState().disabled || []).includes(id);
+const opener = (p) => new Promise((res, rej) => spawn(process.platform === "darwin" ? "open" : process.platform === "win32" ? "explorer" : "xdg-open", [p], { detached: true, stdio: "ignore" }).on("error", rej).on("spawn", () => res("ok")).unref());
+const core = createCore({ root: ROOT, openPath: opener, openExternal: opener, info: () => ({ versions: { bettert3: core.version(), electron: "n/a (CDP mode)", node: process.version, platform: `${process.platform} ${process.arch}` }, layers: { main: false, server: false, renderer: cdp ? 1 : 0 } }) });
+const readState = core.readState, isEnabled = core.isEnabled;
+const loaderSrc = () => fs.readFileSync(path.join(HOST, "loader.js"), "utf8").replace("__VERSION__", core.version());
+const guiSrc = () => fs.readFileSync(path.join(HOST, "gui.js"), "utf8"); // self-contained IIFE, like loader.js
 
 // ---- mods on disk ---------------------------------------------------------------------------
 const rendererModIds = () => { try { return fs.readdirSync(MODS_DIR, { withFileTypes: true }).filter((d) => d.isDirectory() && fs.existsSync(path.join(MODS_DIR, d.name, "renderer.js"))).map((d) => d.name); } catch { return []; } };
@@ -63,16 +66,17 @@ const startMod = (id) => cdp.evaluate(wrapped(id)).catch((e) => log("mod error",
 const stopMod = (id) => cdp.evaluate(`window.BetterT3 && window.BetterT3.unload(${JSON.stringify(id)}, "host")`).catch(() => {});
 const startMods = async () => { for (const id of rendererModIds()) if (isEnabled(id)) await startMod(id); };
 const reloadMod = async (id) => { if (!cdp) return; await stopMod(id); if (isEnabled(id)) await startMod(id); };
+const applyCosmetics = async () => { if (!cdp) return; const { themes, customCss } = core.enabledCosmetics(); const ev = (s) => cdp.evaluate(`window.BetterT3 && window.BetterT3.${s}`).catch(() => {}); for (const t of themes) await ev(`applyTheme(${JSON.stringify(t.id)}, ${JSON.stringify(t.css)})`); for (const t of core.themes().filter((x) => !x.enabled)) await ev(`applyTheme(${JSON.stringify(t.id)}, "")`); await ev(`setCustomCSS(${JSON.stringify(customCss)})`); };
 
 const handle = async (m) => {
   try {
     if (m.type === "log") return log("[renderer]", ...(m.args || []));
-    if (m.type === "toggle") { const s = readState(); s.disabled = (s.disabled || []).filter((x) => x !== m.id); if (!m.enabled) s.disabled.push(m.id); writeState(s); if (cdp) { if (m.enabled) await startMod(m.id); else await stopMod(m.id); } loadHostMods(); return; }
-    if (m.type === "reload") { for (const id of rendererModIds()) await reloadMod(id); loadHostMods(); if (cdp) await cdp.evaluate(`window.BetterT3.toast("Reloaded mods")`); return; }
-    if (m.type === "openModsDir") { spawn("xdg-open", [MODS_DIR], { detached: true, stdio: "ignore" }).unref(); return; }
+    if (m.type === "toggle") { core.setEnabled(m.id, !!m.enabled); if (cdp && fs.existsSync(path.join(MODS_DIR, m.id, "renderer.js"))) { if (m.enabled) await startMod(m.id); else await stopMod(m.id); } loadHostMods(); return; }
+    if (m.type === "reload") { for (const id of rendererModIds()) await reloadMod(id); await applyCosmetics(); loadHostMods(); if (cdp) await cdp.evaluate(`window.BetterT3.toast("Reloaded mods")`); return; }
+    if (m.type === "openModsDir") return core.open("mods");
     if (m.type === "main-call") {
-      const fn = hostMethods[`${m.id}:${m.name}`]; let ok = true, value;
-      try { if (!fn) throw new Error(`no host method ${m.id}:${m.name}`); value = await fn(...(m.args || [])); } catch (e) { ok = false; value = String(e?.stack || e); }
+      const fn = m.id === "$core" ? core[m.name] : hostMethods[`${m.id}:${m.name}`]; let ok = true, value;
+      try { if (m.id === "$core" && !/^(inventory|themes|readTheme|writeTheme|toggleTheme|newTheme|readCustomCSS|writeCustomCSS|tailLog|open|openExternal)$/.test(m.name)) throw new Error(`no core method ${m.name}`); if (!fn) throw new Error(`no host method ${m.id}:${m.name}`); value = await fn(...(m.args || [])); if (m.id === "$core" && /^(toggleTheme|writeCustomCSS|writeTheme)$/.test(m.name)) await applyCosmetics(); } catch (e) { ok = false; value = String(e?.stack || e); }
       await cdp?.evaluate(`window.BetterT3._resolve(${JSON.stringify(m.rid)}, ${ok}, ${JSON.stringify(value ?? null)})`);
       return;
     }
@@ -89,10 +93,12 @@ const attach = async () => {
   session.on("Page.loadEventFired", () => { if (cdp === session) startMods().catch((e) => log("start after load failed", String(e))); });
   session.on("Runtime.exceptionThrown", (p) => log("[page exception]", String(p.exceptionDetails?.exception?.description || p.exceptionDetails?.text).slice(0, 400)));
   await session.send("Runtime.enable"); await session.send("Page.enable");
-  // Future documents (reloads, in-app navigation) get the loader automatically.
-  await session.send("Page.addScriptToEvaluateOnNewDocument", { source: fs.readFileSync(path.join(HOST, "loader.js"), "utf8") });
-  // Current document: inject the loader, then start mods. (Future docs get it via the line above.)
-  await session.evaluate(fs.readFileSync(path.join(HOST, "loader.js"), "utf8"));
+  // Future documents (reloads, in-app navigation) get the loader + GUI automatically.
+  await session.send("Page.addScriptToEvaluateOnNewDocument", { source: loaderSrc() });
+  await session.send("Page.addScriptToEvaluateOnNewDocument", { source: guiSrc() });
+  // Current document: inject the loader and GUI, apply cosmetics, then start mods.
+  await session.evaluate(loaderSrc()); await session.evaluate(guiSrc());
+  await applyCosmetics();
   await startMods();
   log("attached to", t.url, "| target", t.id.slice(0, 8));
   return true;

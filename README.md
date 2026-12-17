@@ -85,6 +85,33 @@ BetterT3.register({
 
 Three example mods ship in `mods/`: `accent-override`, `graphql-inspector`, `host-tools`.
 
+## Settings GUI
+
+Click the **`● N` badge** bottom-right (or press **Alt+Shift+B**). Same idea as BetterDiscord's settings, but built from T3's own design tokens so it follows the app theme.
+
+| Page | What it does |
+|---|---|
+| **Mods** | Every mod with icon, version, author and hook layers. Toggle on/off live; expand a card for its settings and a Restart button |
+| **Themes** | `.css` files in `~/.better-t3/themes` with BD-style `@name/@author/@version` headers. Toggle live, create from a template |
+| **Custom CSS** | Editor that applies while you type, saved to `custom.css` |
+| **Console** | Mod + app logs from the window, merged with `host.log` |
+| **About** | Versions, hook-layer status, paths |
+
+Mods declare settings and get controls for free:
+
+```js
+BetterT3.register({
+  id: "my-mod", name: "My mod", version: "1.0.0", author: "you",
+  settings: [{ key: "color", type: "color", label: "Accent", default: "#ff2ec4" }],
+  start(ctx) {
+    ctx.injectCSS(`html { --accent: ${ctx.settings.color} }`);
+    return { onSettingsChange: (v) => ctx.log("now", v.color) }; // or omit: the mod restarts instead
+  },
+});
+```
+
+Design the UI without restarting T3: `node scripts/gui-preview.mjs --dark --page themes` builds a standalone preview with a mocked host.
+
 ## CLI
 
 ```

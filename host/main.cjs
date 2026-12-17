@@ -7,13 +7,19 @@
   let electron; try { electron = require("electron"); } catch { return; }
   if (!electron || !electron.app) return;
   const fs = require("node:fs"), path = require("node:path"), cp = require("node:child_process");
+  const { createCore } = require("./core.cjs");
   const ROOT = path.resolve(__dirname, ".."), HOST = __dirname, MODS_DIR = path.join(ROOT, "mods");
-  const STATE_FILE = path.join(ROOT, "state.json"), LOG_FILE = path.join(ROOT, "logs", "host.log");
+  const LOG_FILE = path.join(ROOT, "logs", "host.log");
   const cfg = (() => { try { return JSON.parse(fs.readFileSync(path.join(HOST, "config.json"), "utf8")); } catch { return {}; } })();
-  const log = (...a) => { const l = `${new Date().toISOString()} [main] ${a.map((x) => typeof x === "string" ? x : (() => { try { return JSON.stringify(x); } catch { return String(x); } })()).join(" ")}`; try { fs.appendFileSync(LOG_FILE, l + "\n"); } catch {} console.log(l); };
-  const readState = () => { try { return JSON.parse(fs.readFileSync(STATE_FILE, "utf8")); } catch { return {}; } };
-  const writeState = (s) => { try { fs.writeFileSync(STATE_FILE, JSON.stringify(s, null, 2)); } catch {} };
-  const isEnabled = (id) => !(readState().disabled || []).includes(id);
+  const log = (...a) => { const l = `${new Date().toISOString()} [main] ${a.map((x) => typeof x === "string" ? x : (() => { try { return JSON.stringify(x); } catch { return String(x); } })()).join(" ")}`; try { fs.mkdirSync(path.dirname(LOG_FILE), { recursive: true }); fs.appendFileSync(LOG_FILE, l + "\n"); } catch {} console.log(l); };
+  let backendHooked = false;
+  const core = createCore({
+    root: ROOT,
+    openPath: (p) => electron.shell.openPath(p),
+    openExternal: (u) => { if (/^https?:\/\//.test(u)) return electron.shell.openExternal(u); },
+    info: () => ({ versions: { bettert3: core.version(), t3: electron.app.getVersion(), electron: process.versions.electron, node: process.versions.node, platform: `${process.platform} ${process.arch}` }, layers: { main: true, server: backendHooked, renderer: appContents().length } }),
+  });
+  const readState = core.readState, isEnabled = core.isEnabled;
 
   // ---- server-side hook: add --require to the backend process only (never leaks to agents/terminals) ----
   // T3 spawns the backend with an explicit args array via ChildProcess.prototype.spawn({ file, args, … }).
@@ -22,10 +28,10 @@
     cp.ChildProcess.prototype.spawn = function (options) {
       try {
         const args = options && options.args;
-        if (Array.isArray(args) && args.some((a) => typeof a === "string" && /[\\/]apps[\\/]server[\\/]dist[\\/]bin\.mjs$/.test(a)) && !args.includes(hook)) {
+        if (Array.isArray(options?.args) && options.args.some((a) => typeof a === "string" && /[\\/]apps[\\/]server[\\/]dist[\\/]bin\.mjs$/.test(a)) && !args.includes(hook)) {
           const i = args.findIndex((a) => typeof a === "string" && /[\\/]apps[\\/]server[\\/]dist[\\/]bin\.mjs$/.test(a));
           options = { ...options, args: [...args.slice(0, i), "--require", hook, ...args.slice(i)] };
-          log("backend spawn hooked");
+          backendHooked = true; log("backend spawn hooked");
         }
       } catch (e) { log("spawn wrap error", String(e)); }
       return origSpawn.call(this, options);
@@ -44,40 +50,72 @@
   const injected = new WeakSet(); const APP_URL = /^t3code(?:-dev)?:\/\/app\b/;
   const appContents = () => electron.webContents.getAllWebContents().filter((wc) => !wc.isDestroyed() && APP_URL.test(wc.getURL()));
   const exec = (wc, src) => wc.executeJavaScript(src, true).catch((e) => log("renderer exec error", String((e && e.message) || e).slice(0, 400)));
-  const loaderSrc = () => fs.readFileSync(path.join(HOST, "loader.js"), "utf8");
+  const VERSION = core.version();
+  const loaderSrc = () => fs.readFileSync(path.join(HOST, "loader.js"), "utf8").replace("__VERSION__", VERSION);
+  const guiSrc = () => fs.readFileSync(path.join(HOST, "gui.js"), "utf8"); // self-contained IIFE, like loader.js
   const rendererModIds = () => { try { return fs.readdirSync(MODS_DIR, { withFileTypes: true }).filter((d) => d.isDirectory() && fs.existsSync(path.join(MODS_DIR, d.name, "renderer.js"))).map((d) => d.name); } catch { return []; } };
   const startMod = (wc, id) => exec(wc, `(function (BetterT3) {\n${fs.readFileSync(path.join(MODS_DIR, id, "renderer.js"), "utf8")}\n})(window.BetterT3);`);
   const stopMod = (wc, id) => exec(wc, `window.BetterT3 && window.BetterT3.unload(${JSON.stringify(id)}, "host")`);
   const startMods = async (wc) => { for (const id of rendererModIds()) if (isEnabled(id)) await startMod(wc, id); };
+  // Themes + custom CSS are pushed into the page as <style data-bettert3-theme>; disabled ones are removed.
+  const applyCosmetics = async (wc, only) => {
+    const { themes, customCss } = core.enabledCosmetics();
+    for (const t of themes) if (!only || only === `theme:${t.id}`) await exec(wc, `window.BetterT3 && window.BetterT3.applyTheme(${JSON.stringify(t.id)}, ${JSON.stringify(t.css)})`);
+    for (const id of core.themes().filter((t) => !t.enabled).map((t) => t.id)) if (!only || only === `theme:${id}`) await exec(wc, `window.BetterT3 && window.BetterT3.applyTheme(${JSON.stringify(id)}, "")`);
+    if (!only || only === "custom") await exec(wc, `window.BetterT3 && window.BetterT3.setCustomCSS(${JSON.stringify(customCss)})`);
+  };
+  const applyCosmeticsAll = (only) => Promise.all(appContents().map((wc) => applyCosmetics(wc, only)));
+  const inject = async (wc) => { await exec(wc, loaderSrc()); await exec(wc, guiSrc()); await applyCosmetics(wc); await startMods(wc); log("renderer injected"); };
 
   const handle = async (wc, m) => {
     try {
       if (m.type === "log") return log("[renderer]", ...(m.args || []));
-      if (m.type === "toggle") { const s = readState(); s.disabled = (s.disabled || []).filter((x) => x !== m.id); if (!m.enabled) s.disabled.push(m.id); writeState(s); for (const w of appContents()) await (m.enabled ? startMod(w, m.id) : stopMod(w, m.id)); return loadHostMods(); }
-      if (m.type === "reload") { for (const id of rendererModIds()) for (const w of appContents()) { await stopMod(w, id); if (isEnabled(id)) await startMod(w, id); } return loadHostMods(); }
+      if (m.type === "toggle") {
+        core.setEnabled(m.id, !!m.enabled);
+        if (fs.existsSync(path.join(MODS_DIR, m.id, "renderer.js"))) for (const w of appContents()) await (m.enabled ? startMod(w, m.id) : stopMod(w, m.id));
+        return loadHostMods();
+      }
+      if (m.type === "reload") { for (const id of rendererModIds()) for (const w of appContents()) { await stopMod(w, id); if (isEnabled(id)) await startMod(w, id); } await applyCosmeticsAll(); return loadHostMods(); }
       if (m.type === "openModsDir") return electron.shell.openPath(MODS_DIR);
-      if (m.type === "main-call") { const fn = hostMethods[`${m.id}:${m.name}`]; let ok = true, v; try { if (!fn) throw new Error(`no host method ${m.id}:${m.name}`); v = await fn(...(m.args || [])); } catch (e) { ok = false; v = String((e && e.stack) || e); } return exec(wc, `window.BetterT3._resolve(${JSON.stringify(m.rid)}, ${ok}, ${JSON.stringify(v ?? null)})`); }
+      if (m.type === "main-call") {
+        const fn = m.id === "$core" ? core[m.name] : hostMethods[`${m.id}:${m.name}`]; let ok = true, v;
+        try { if (m.id === "$core" && !/^(inventory|themes|readTheme|writeTheme|toggleTheme|newTheme|readCustomCSS|writeCustomCSS|tailLog|open|openExternal)$/.test(m.name)) throw new Error(`no core method ${m.name}`); if (!fn) throw new Error(`no host method ${m.id}:${m.name}`); v = await fn(...(m.args || [])); if (m.id === "$core" && m.name === "toggleTheme") await applyCosmeticsAll(`theme:${core.themes().find((t) => t.id === String(m.args[0]).toLowerCase())?.id || m.args[0]}`); else if (m.id === "$core" && m.name === "writeCustomCSS") await applyCosmeticsAll("custom"); else if (m.id === "$core" && m.name === "writeTheme") await applyCosmeticsAll(); } catch (e) { ok = false; v = String((e && e.stack) || e); }
+        return exec(wc, `window.BetterT3._resolve(${JSON.stringify(m.rid)}, ${ok}, ${JSON.stringify(v ?? null)})`);
+      }
     } catch (e) { log("message error", String(e)); }
   };
 
+  // File watcher for hot reload: mods/<id>/renderer.js, themes/*.css, custom.css, host/gui.js.
+  const mtimes = new Map();
+  const track = (f) => { let t = 0; try { t = fs.statSync(f).mtimeMs; } catch {} const prev = mtimes.get(f); mtimes.set(f, t); return prev !== undefined && prev !== t; };
+  const watchFiles = () => { const out = { mods: [], cosmetic: [], gui: false };
+    for (const id of rendererModIds()) if (track(path.join(MODS_DIR, id, "renderer.js"))) out.mods.push(id);
+    for (const f of core.themes().map((t) => `theme:${t.id}`)) if (track(path.join(core.THEMES_DIR, `${f.slice(6)}.css`))) out.cosmetic.push(f);
+    if (track(core.CUSTOM_CSS)) out.cosmetic.push("custom");
+    if (track(path.join(HOST, "gui.js"))) out.gui = true;
+    if (track(path.join(HOST, "loader.js"))) log("loader.js changed — restart T3 to load it");
+    return out; };
+  watchFiles(); // baseline
+
   const boot = () => {
-    log(`main hook loaded  pid=${process.pid}  electron=${process.versions.electron}  exec=${process.execPath}`);
+    log(`main hook loaded  pid=${process.pid}  bettert3=${VERSION}  electron=${process.versions.electron}  exec=${process.execPath}`);
     loadHostMods();
     if (cfg.injectRenderer === false) return;
-    const mtimes = new Map();
-    const scan = () => { const out = []; for (const id of rendererModIds()) { const f = path.join(MODS_DIR, id, "renderer.js"); const t = fs.statSync(f).mtimeMs; if (mtimes.has(f) && mtimes.get(f) !== t) out.push(id); mtimes.set(f, t); } return out; };
-    scan();
-    electron.app.on("web-contents-created", (_e, wc) => {
-      wc.on("did-start-loading", () => injected.delete(wc)); // a new document needs a fresh injection
-      wc.on("dom-ready", async () => {
+    electron.app.on("web-contents-created", (_e, wc) => wc.on("dom-ready", async () => {
       if (!APP_URL.test(wc.getURL()) || injected.has(wc)) return;
       injected.add(wc); wc.on("destroyed", () => injected.delete(wc));
-      await exec(wc, loaderSrc()); await startMods(wc); log("renderer injected");
-      });
-    });
+      await inject(wc);
+    }));
     setInterval(async () => {
-      for (const wc of appContents()) { if (!injected.has(wc)) { injected.add(wc); await exec(wc, loaderSrc()); await startMods(wc); } const msgs = await wc.executeJavaScript("window.BetterT3 ? window.BetterT3._drain() : []", true).catch(() => []); for (const m of msgs || []) await handle(wc, m); }
-      for (const id of scan()) if (isEnabled(id)) for (const wc of appContents()) { await stopMod(wc, id); await startMod(wc, id); log("hot reloaded", id); }
+      for (const wc of appContents()) {
+        if (!injected.has(wc)) { injected.add(wc); await inject(wc); }
+        const msgs = await wc.executeJavaScript("window.BetterT3 ? window.BetterT3._drain() : []", true).catch(() => []);
+        for (const m of msgs || []) await handle(wc, m);
+      }
+      const ch = watchFiles();
+      for (const id of ch.mods) if (isEnabled(id)) { for (const wc of appContents()) { await stopMod(wc, id); await startMod(wc, id); } log("hot reloaded", id); }
+      for (const key of ch.cosmetic) { await applyCosmeticsAll(key); log("reloaded", key); }
+      if (ch.gui) { for (const wc of appContents()) await exec(wc, guiSrc()); log("hot reloaded gui"); }
     }, 1000);
   };
   if (electron.app.isReady()) boot(); else electron.app.whenReady().then(boot).catch((e) => log("boot error", String(e)));

@@ -1,0 +1,17 @@
+/**
+ * @name Violet Night
+ * @author BetterT3
+ * @version 1.0.0
+ * @description Deep violet accents on a near-black canvas. An example theme — copy it to make your own.
+ */
+
+html, html.dark, html[data-theme-selected] {
+  --accent: #8b5cf6 !important;
+  --accent-foreground: #ffffff !important;
+  --ring: #8b5cf6 !important;
+  --background: #0b0a10 !important;
+  --card: #120f1a !important;
+  --popover: #15111f !important;
+  --border: #2a2440 !important;
+  --radius: 14px !important;
+}

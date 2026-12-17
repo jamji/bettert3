@@ -1,1 +1,1 @@
-{ "id": "host-tools", "name": "Host tools", "description": "Main-process methods for mods: openPath, readModsDir" }
+{ "id": "host-tools", "name": "Host tools", "description": "Main-process methods for mods: openPath, readModsDir", "version": "1.0.0", "author": "BetterT3" }
