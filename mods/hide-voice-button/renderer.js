@@ -25,6 +25,15 @@ BetterT3.register({
     };
     const annotate = () => { if (!ctx.settings?.alsoAnnotate) return; scan(document); };
     scan(document);
+    // Diagnostics: report the buttons around the composer so selectors can be matched to the real DOM.
+    setTimeout(() => {
+      try {
+        const ta = document.querySelector("textarea, [contenteditable=true]");
+        let bar = ta; for (let i = 0; i < 8 && bar && bar.parentElement; i++) { bar = bar.parentElement; if (bar.querySelectorAll("button").length >= 2) break; }
+        const btns = [...(bar || document).querySelectorAll("button,[role=button]")].slice(0, 40);
+        ctx.log("composer buttons:", btns.map((b) => `${JSON.stringify(b.getAttribute("aria-label") || b.getAttribute("title") || b.textContent.trim().slice(0, 16))}${b.querySelector("path") ? " path=" + (b.querySelector("path").getAttribute("d") || "").slice(0, 22) : ""}`).join(" | "));
+      } catch (e) { ctx.log("diag failed", String(e)); }
+    }, 2500);
     const off = ctx.observe('button:has(svg)', (b) => scan(b), { root: document });
     ctx.onUnload(off);
     return { onSettingsChange: annotate, stop() {} };

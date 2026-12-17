@@ -101,14 +101,18 @@
     log(`main hook loaded  pid=${process.pid}  bettert3=${VERSION}  electron=${process.versions.electron}  exec=${process.execPath}`);
     loadHostMods();
     if (cfg.injectRenderer === false) return;
-    electron.app.on("web-contents-created", (_e, wc) => wc.on("dom-ready", async () => {
-      if (!APP_URL.test(wc.getURL()) || injected.has(wc)) return;
-      injected.add(wc); wc.on("destroyed", () => injected.delete(wc));
-      await inject(wc);
-    }));
+    electron.app.on("web-contents-created", (_e, wc) => {
+      wc.on("did-start-loading", () => injected.delete(wc)); // a new document (Ctrl+R, navigation) needs a fresh injection
+      wc.on("dom-ready", async () => {
+        if (!APP_URL.test(wc.getURL()) || injected.has(wc)) return;
+        injected.add(wc); wc.on("destroyed", () => injected.delete(wc));
+        await inject(wc);
+      });
+    });
     setInterval(async () => {
       for (const wc of appContents()) {
         if (!injected.has(wc)) { injected.add(wc); await inject(wc); }
+        else if (!(await wc.executeJavaScript("!!window.BetterT3", true).catch(() => true))) { injected.delete(wc); log("page lost BetterT3 (reloaded?) — re-injecting"); injected.add(wc); await inject(wc); }
         const msgs = await wc.executeJavaScript("window.BetterT3 ? window.BetterT3._drain() : []", true).catch(() => []);
         for (const m of msgs || []) await handle(wc, m);
       }
