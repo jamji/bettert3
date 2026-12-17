@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="640" viewBox="0 0 1280 640">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#17131f"/><stop offset="1" stop-color="#0a0910"/></linearGradient>
+    <linearGradient id="a" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#a78bfa"/><stop offset="1" stop-color="#7c3aed"/></linearGradient>
+    <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M40 0H0V40" fill="none" stroke="#ffffff" stroke-opacity="0.04"/></pattern>
+  </defs>
+  <rect width="1280" height="640" fill="url(#bg)"/><rect width="1280" height="640" fill="url(#grid)"/>
+  <g transform="translate(96 160) scale(0.63)">
+    <rect x="16" y="16" width="480" height="480" rx="112" fill="#221b33" stroke="#3b2f5c" stroke-width="6"/>
+    <path fill="url(#a)" d="M150 150h72c-6-10-10-22-10-34 0-30 22-52 50-52s50 22 50 52c0 12-4 24-10 34h72c11 0 20 9 20 20v72c10-6 22-10 34-10 30 0 52 22 52 50s-22 50-52 50c-12 0-24-4-34-10v72c0 11-9 20-20 20H150c-11 0-20-9-20-20V170c0-11 9-20 20-20z"/>
+    <text x="256" y="296" text-anchor="middle" font-family="Inter,Segoe UI,system-ui,sans-serif" font-weight="800" font-size="150" fill="#0b0a10">T3</text>
+  </g>
+  <text x="440" y="300" font-family="Inter,Segoe UI,system-ui,-apple-system,sans-serif" font-weight="800" font-size="112" fill="#f3f0fa" letter-spacing="-3">BetterT3</text>
+  <text x="444" y="372" font-family="Inter,Segoe UI,system-ui,-apple-system,sans-serif" font-weight="500" font-size="34" fill="#a78bfa">Mods for T3 Code</text>
+  <text x="444" y="440" font-family="Inter,Segoe UI,system-ui,-apple-system,sans-serif" font-weight="400" font-size="26" fill="#8e86a3">Renderer · main process · server — one stable mod API.</text>
+  <text x="444" y="480" font-family="Inter,Segoe UI,system-ui,-apple-system,sans-serif" font-weight="400" font-size="26" fill="#8e86a3">No fork to maintain. Your install stays untouched.</text>
+  <text x="444" y="548" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="24" fill="#8e86a3">github.com/jamji/bettert3</text>
+</svg>
