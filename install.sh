@@ -18,11 +18,11 @@ VERSION="${VERSION#v}"
 BASE="https://github.com/$REPO/releases/download/v$VERSION"
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 say "downloading BetterT3 $VERSION"
-curl -fsSL "$BASE/bettert3-$VERSION.tar.gz" -o "$TMP/bt3.tar.gz"
+curl -fsSL "$BASE/bettert3-$VERSION.tar.gz" -o "$TMP/bettert3-$VERSION.tar.gz"
 curl -fsSL "$BASE/SHA256SUMS" -o "$TMP/SHA256SUMS"
 (cd "$TMP" && grep "bettert3-$VERSION.tar.gz" SHA256SUMS | sha256sum -c - >/dev/null) || { say "checksum mismatch — refusing to install"; exit 1; }
 mkdir -p "$HOME_DIR"
-tar -xzf "$TMP/bt3.tar.gz" -C "$HOME_DIR" --strip-components=1
+tar -xzf "$TMP/bettert3-$VERSION.tar.gz" -C "$HOME_DIR" --strip-components=1
 chmod +x "$HOME_DIR/bin/better-t3"
 say "installed to $HOME_DIR"
 if [ -z "${BETTERT3_NO_LAUNCHER:-}" ]; then "$HOME_DIR/bin/better-t3" install; fi
