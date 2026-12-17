@@ -3,6 +3,7 @@
 "use strict";
 (() => {
   if (process.type !== "browser") return; // Electron's name for the main process
+  if (globalThis.__bettert3MainHook) return; globalThis.__bettert3MainHook = true; // idempotent (in-place patch may nest)
   let electron; try { electron = require("electron"); } catch { return; }
   if (!electron || !electron.app) return;
   const fs = require("node:fs"), path = require("node:path"), cp = require("node:child_process");

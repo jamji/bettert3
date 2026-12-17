@@ -6,6 +6,9 @@ APP="/opt/t3code-bin/t3code"
 DESKTOP_USER="$HOME/.local/share/applications/com.t3tools.T3Code.desktop"
 BT3_DESKTOP="$HOME/.local/share/applications/bettert3.desktop"
 BT3_ICON="$HOME/.local/share/icons/hicolor/scalable/apps/bettert3.svg"
+SYSTEM_T3_ENTRY="/usr/share/applications/t3code.desktop"; USER_T3_ENTRY="$HOME/.local/share/applications/t3code.desktop"
+ORIGIN_DIR="$(node "$ROOT/host/patch.mjs" --print-exe 2>/dev/null >/dev/null; node -e "import('$ROOT/host/patch.mjs').then(m=>console.log(m.locateT3().origin))" 2>/dev/null || echo /opt/t3code-bin)"
+ORIGIN_ASAR="$ORIGIN_DIR/resources/app.asar"; BACKUP_DIR="$ROOT/backup"
 WM_CLASS="$(grep -m1 '^StartupWMClass=' /usr/share/applications/t3code.desktop 2>/dev/null | cut -d= -f2)"; WM_CLASS="${WM_CLASS:-com.t3tools.T3Code}"
 # ~/Desktop if it exists and is a real XDG desktop dir (skipped on tiling WMs without one)
 DESKDIR="$(xdg-user-dir DESKTOP 2>/dev/null || true)"; [ -n "$DESKDIR" ] && [ -d "$DESKDIR" ] || DESKDIR=""
@@ -45,6 +48,44 @@ replace_vanilla() {
   for _ in $(seq 1 100); do vanilla_pids | grep -q . || return 0; sleep 0.1; done
   kill -KILL $(vanilla_pids) 2>/dev/null; sleep 1
 }
+# In-place (BetterDiscord-style) patch of the real install. Needs sudo once. Original asar is backed up.
+in_place_state() {  # prints: none | active | stale
+  local cur; cur="$(sha256sum "$ORIGIN_ASAR" 2>/dev/null | cut -c1-64)"; [ -n "$cur" ] || { echo none; return; }
+  local b; for b in "$BACKUP_DIR"/*.orig; do [ -f "$b" ] || continue
+    local meta="${b%.orig}.meta"; [ -f "$meta" ] || continue
+    local want; want="$(sed -n 's/^patched_sha256=//p' "$meta")"
+    if [ "$cur" = "$want" ]; then echo active; return; fi
+  done; echo none
+}
+in_place_apply() {
+  [ -w "$ORIGIN_ASAR" ] || SUDO=sudo
+  mkdir -p "$BACKUP_DIR"
+  # backup the original once (per original content)
+  local cur; cur="$(sha256sum "$ORIGIN_ASAR" | cut -c1-64)"
+  if [ ! -f "$BACKUP_DIR/app.asar.$cur.orig" ]; then
+    echo "better-t3: T3 install is not owned by you — backing up and patching in place needs sudo (once)."
+    $SUDO cp --preserve=mode,ownership,timestamps "$ORIGIN_ASAR" "$BACKUP_DIR/app.asar.$cur.orig" || { echo "aborted"; exit 1; }
+  fi
+  # build a patched asar from the *original* backup, into a temp app copy
+  ORIG_DIR="$(mktemp -d)"; trap 'rm -rf "$ORIG_DIR"' RETURN
+  mkdir -p "$ORIG_DIR/resources"; cp "$BACKUP_DIR/app.asar.$cur.orig" "$ORIG_DIR/resources/app.asar"
+  # reuse patch.mjs by pointing it at a fake origin with just the asar (patch only needs the asar)
+  local built; built="$(BETTERT3_APPDIR="$ORIG_DIR" node "$ROOT/host/patch.mjs" --print-dir 2>/dev/null || true)"
+  if [ -z "$built" ] || [ ! -f "$built/resources/app.asar" ]; then echo "better-t3: could not build the patched asar"; exit 1; fi
+  local new; new="$(sha256sum "$built/resources/app.asar" | cut -c1-64)"
+  $SUDO install -m "$(stat -c %a "$ORIGIN_ASAR")" -o "$(stat -c %u "$ORIGIN_ASAR")" -g "$(stat -c %g "$ORIGIN_ASAR")" "$built/resources/app.asar" "$ORIGIN_ASAR" || { echo "aborted"; exit 1; }
+  printf 'original_sha256=%s\npatched_sha256=%s\ndate=%s\n' "$cur" "$new" "$(date -Iseconds)" > "$BACKUP_DIR/app.asar.$cur.orig.meta"
+  echo "in-place: patched $ORIGIN_ASAR (backup: $BACKUP_DIR/app.asar.$cur.orig). Every T3 launch now has mods."
+  echo "After a T3 update: bettert3 repair   |   undo: bettert3 uninstall"
+}
+in_place_restore() {
+  local cur; cur="$(sha256sum "$ORIGIN_ASAR" 2>/dev/null | cut -c1-64)"
+  for m in "$BACKUP_DIR"/*.meta; do [ -f "$m" ] || continue; local o="${m%.meta}"
+    if [ "$(sed -n 's/^patched_sha256=//p' "$m")" = "$cur" ]; then
+      [ -w "$ORIGIN_ASAR" ] || SUDO=sudo
+      $SUDO install -m "$(stat -c %a "$ORIGIN_ASAR")" -o "$(stat -c %u "$ORIGIN_ASAR")" -g "$(stat -c %g "$ORIGIN_ASAR")" "$o" "$ORIGIN_ASAR" && echo "restored original T3 app.asar"
+    fi; done
+}
 stop_daemon() { if daemon_alive; then kill "$(cat "$ROOT/run/daemon.pid")"; echo "daemon stopped"; else echo "daemon not running"; fi; }
 
 case "$cmd" in
@@ -77,6 +118,8 @@ PY
     echo -n "daemon:  "; daemon_alive && echo "running (pid $(cat "$ROOT/run/daemon.pid"))" || echo "not running"
     echo -n "cdp:     "; curl -s -m 1 "http://127.0.0.1:$PORT/json/version" >/dev/null && echo "T3 reachable on :$PORT" || echo "T3 not launched with --remote-debugging-port=$PORT"
     echo -n "main:    "; [ "$MAIN" = "true" ] && echo "injected via patched app copy ($(ls -d "$ROOT"/app/*/ 2>/dev/null | wc -l) built)" || echo "off (CDP mode)"
+    echo -n "in-place: "; case "$(in_place_state)" in active) echo "active — T3's real install is patched";; *) [ -w "$ORIGIN_ASAR" ] && echo "not applied (bettert3 in-place)" || echo "not applied (sudo bettert3 in-place)";; esac
+    echo -n "t3 icon:  "; [ -f "$USER_T3_ENTRY" ] && echo "starts with mods (user override)" || echo "vanilla"
     echo -n "launcher: "; [ -f "$BT3_DESKTOP" ] && echo "BetterT3 entry installed ($(grep -c . "$BT3_DESKTOP") lines)" || echo "not installed (run: better-t3 install)"
     echo -n "desktop:  "; [ -n "$DESKDIR" ] && [ -f "$DESKDIR/BetterT3.desktop" ] && echo "$DESKDIR/BetterT3.desktop" || echo "no shortcut"
     echo "mods:    $(ls "$ROOT/mods" 2>/dev/null | tr '\n' ' ')"
@@ -107,10 +150,17 @@ PLIST
     # 1) BetterT3's own launcher entry (always) — survives T3 rewriting its own entry.
     mkdir -p "$(dirname "$BT3_DESKTOP")" "$(dirname "$BT3_ICON")" "$HOME/.local/share/applications"
     cp "$ROOT/assets/icon.svg" "$BT3_ICON"
+    # 0) BetterDiscord behaviour: the *T3 Code* icon itself starts with mods. A user-level entry
+    #    with the same desktop id overrides the system one (XDG precedence), no root needed.
+    if [ -f "$SYSTEM_T3_ENTRY" ]; then
+      sed -e "s|^Exec=.*|Exec=$ROOT/bin/better-t3 run %U|" -e '/^TryExec=/d' "$SYSTEM_T3_ENTRY" > "$USER_T3_ENTRY"
+      echo "X-BetterT3=true" >> "$USER_T3_ENTRY"; chmod +x "$USER_T3_ENTRY"
+    fi
     cat > "$BT3_DESKTOP" <<DESK
 [Desktop Entry]
 Type=Application
 Name=BetterT3
+NoDisplay=true
 Comment=T3 Code with the BetterT3 mod layer
 Exec=$ROOT/bin/better-t3 run %U
 Terminal=false
@@ -125,16 +175,19 @@ DESK
     update-desktop-database "$HOME/.local/share/applications" 2>/dev/null || true
     gtk-update-icon-cache -f -t "$HOME/.local/share/icons" 2>/dev/null || true
     echo "Installed:"
-    echo "  • $BT3_DESKTOP"
+    [ -f "$USER_T3_ENTRY" ] && echo "  • T3 Code's launcher now starts with mods  ($USER_T3_ENTRY)"
+    echo "  • BetterT3 grid entry (hidden; Desktop shortcut kept): $BT3_DESKTOP"
     [ -n "$DESKDIR" ] && echo "  • $DESKDIR/BetterT3.desktop"
     echo "Restart T3 Code to load mods.  (undo: better-t3 uninstall)"
     ;;
   uninstall)
     [ "$OS" = macos ] && { rm -rf "$MAC_APP"; stop_daemon; echo "Launcher removed."; exit 0; }
-    rm -f "$BT3_DESKTOP" "$BT3_ICON"; [ -n "$DESKDIR" ] && rm -f "$DESKDIR/BetterT3.desktop"
+    rm -f "$BT3_DESKTOP" "$BT3_ICON" "$USER_T3_ENTRY"; [ -n "$DESKDIR" ] && rm -f "$DESKDIR/BetterT3.desktop"
+    in_place_restore
     update-desktop-database "$HOME/.local/share/applications" 2>/dev/null || true
     stop_daemon; echo "Launchers removed. Restart T3 Code to run vanilla."
     ;;
+  in-place|repair) in_place_apply ;;
   log)   touch "$ROOT/logs/host.log"; tail -n 40 -f "$ROOT/logs/host.log" ;;
   new)   # bettert3 new <id> "Name" "Description"
     id="${1:?usage: bettert3 new <id> [name] [desc]}"; name="${2:-$id}"; desc="${3:-}"; d="$ROOT/mods/$id"; mkdir -p "$d"

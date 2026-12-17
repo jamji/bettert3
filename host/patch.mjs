@@ -88,7 +88,7 @@ export const buildPatchedApp = ({ quiet } = {}) => {
   const entry = header.files.apps?.files?.desktop?.files?.["dist-electron"]?.files?.["main.cjs"];
   if (!entry) { fs.closeSync(fd); throw new Error(`main.cjs not found in ${srcAsar} — T3 layout changed; update MAIN_REL in host/patch.mjs`); }
   const mainSrc = Buffer.alloc(Number(entry.size)); fs.readSync(fd, mainSrc, 0, mainSrc.length, base + Number(entry.offset));
-  const mainNew = Buffer.concat([Buffer.from(`require(${JSON.stringify(hook)});\n`), mainSrc]);
+  const mainNew = Buffer.concat([Buffer.from(`try { globalThis.__bettert3Hook || require(${JSON.stringify(hook)}); } catch (e) { console.error("[BetterT3] hook failed", e); }\n`), mainSrc]);
   entry.size = mainNew.length; if (entry.integrity) entry.integrity = integrity(mainNew);
   const files = walk(header, []);
   const origOffset = new Map(files.map((f) => [f, Number(f.offset)])); // original offsets, before reassigning
