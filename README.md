@@ -87,7 +87,7 @@ Three example mods ship in `mods/`: `accent-override`, `graphql-inspector`, `hos
 
 ## Settings GUI
 
-Click **Better** in the title (or press **Alt+Shift+B**). Same idea as BetterDiscord's settings, but built from T3's own design tokens so it follows the app theme.
+Click **Better** in the title (or press **Alt+Shift+B**): T3's own Settings open with a native **BetterT3** section in the sidebar — mods, CSS themes, custom CSS, console and about, inside the app's real settings UI.
 
 | Page | What it does |
 |---|---|

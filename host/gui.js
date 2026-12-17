@@ -176,7 +176,11 @@
     if (!root) return;
     const existing = root.querySelector(".backdrop");
     if (!open) { existing?.remove(); host.style.display = "none"; return; }
+    if (section.paneHolder) { renderInto("section", section.paneHolder); return; }   // live inside T3's Settings
     host.style.display = "";
+    renderInto("modal", root);
+  };
+  const renderInto = (kind, into) => {
     const mods = mergedMods(), live = mods.filter((m) => m.running).length, layers = inv?.layers;
     const nav = h("nav", { class: "nav" }, NAV.map(([id, label]) => {
       const n = id === "mods" ? mods.length : id === "themes" ? themes.length : 0;
@@ -189,13 +193,21 @@
     const side = h("aside", { class: "side" }, h("div", { class: "brand" }, h("span", { class: "mark", html: ICON.mark }), h("b", {}, BRAND), h("span", { class: "ver" }, VERSION.replace(/^v/, ""))), nav, foot);
     const head = h("div", { class: "head" }), body = h("div", { class: "body scroll" });
     els = { head, body };
-    const closeBtn = h("button", { class: "close", title: "Close (Esc)", onclick: close }, "×");
-    if (existing) {
-      // Update in place: keep the backdrop/modal, so the open animation never replays (no flashing).
-      existing.replaceChildren(h("div", { class: "modal", role: "dialog", "aria-label": BRAND }, side, h("section", { class: "main" }, head, body), closeBtn));
+    const main = h("section", { class: "main" }, head, body);
+    if (kind === "section") {
+      // Native placement: T3's own Settings dialog, our item active in its nav, our pages in its content pane.
+      into.replaceChildren(h("div", { class: `pane${kind === "section" ? " in-settings" : ""}` }, main));
+      side.querySelectorAll("button").forEach((b) => { if (b.classList.contains("on")) b.setAttribute("data-active", "true"); });
     } else {
-      const bd = h("div", { class: "backdrop", onclick: (e) => { if (e.target === bd) close(); } }, h("div", { class: "modal", role: "dialog", "aria-label": BRAND }, side, h("section", { class: "main" }, head, body), closeBtn));
-      append(root, bd);
+      const closeBtn = h("button", { class: "close", title: "Close (Esc)", onclick: close }, "×");
+      const existing = into.querySelector(".backdrop");
+      if (existing) {
+        // Update in place: keep the backdrop/modal, so the open animation never replays (no flashing).
+        existing.replaceChildren(h("div", { class: "modal", role: "dialog", "aria-label": BRAND }, side, main, closeBtn));
+      } else {
+        const bd = h("div", { class: "backdrop", onclick: (e) => { if (e.target === bd) close(); } }, h("div", { class: "modal", role: "dialog", "aria-label": BRAND }, side, main, closeBtn));
+        append(into, bd);
+      }
     }
     PAGES[page].mount(body, head);
   };
@@ -357,10 +369,94 @@
     },
   };
 
+  // ---- native section inside T3's Settings ---------------------------------------------------------
+  const SETTINGS_NAV = 'nav[aria-label="Settings sections"]';
+  const CONTENT = '[aria-label="Settings content"]';
+  const navButtons = () => [...document.querySelectorAll(`${SETTINGS_NAV} button`)];
+  const navButton = (label) => navButtons().find((b) => b.textContent.trim() === label);
+  const section = { item: null, pane: null, paneHost: null, crumb: null, crumbText: "", active: false, hash: "" };
+  const setActive = (btn, on) => { if (!btn) return; if (on === btn.hasAttribute("data-active")) return; if (on) { btn.setAttribute("data-active", "true"); btn.setAttribute("aria-current", "page"); } else { btn.removeAttribute("data-active"); btn.removeAttribute("aria-current"); } };
+  const setCrumb = () => {
+    if (!section.active) return;
+    const last = document.querySelector(`${CONTENT} header ol li:last-child`); if (!last || last.textContent === "BetterT3") return;
+    if (!section.crumb) section.crumbText = last.textContent;
+    section.crumb = last; last.textContent = "BetterT3";
+  };
+  const deactivate = () => {
+    if (!section.active) return;
+    section.active = false;
+    section.paneHost?.remove(); section.paneHost = section.pane = section.paneHolder = null;
+    { const c = document.querySelector(CONTENT); if (c?.dataset.bettert3Pos) { c.style.position = ""; delete c.dataset.bettert3Pos; } }
+    if (section.crumb?.isConnected && section.crumb.textContent === "BetterT3") section.crumb.textContent = section.crumbText; section.crumb = null;
+    if (open) { open = false; host.style.display = "none"; }
+  };
+  const activate = () => {
+    const content = document.querySelector(CONTENT); if (!content) return false;
+    section.active = true; section.hash = location.hash; open = true;
+    if (getComputedStyle(content).position === "static") { content.dataset.bettert3Pos = "1"; content.style.position = "relative"; }
+    navButtons().forEach((b) => setActive(b, b.closest("[data-bettert3-item]") != null));
+    // Overlay on top of T3's content area. T3's own pane keeps rendering underneath, untouched: no layout
+    // changes for T3's code to react to. Header is h-12 (3rem); the overlay starts below it.
+    if (!section.paneHost?.isConnected) {
+      const host_ = document.createElement("div"); host_.id = "bettert3-settings-section";
+      host_.style.cssText = "position:absolute;left:0;right:0;top:3rem;bottom:0;z-index:5;display:flex;flex-direction:column;background:var(--background,Canvas);color:var(--foreground,CanvasText)";
+      content.appendChild(host_);
+      section.paneHost = host_;
+      section.pane = host_.attachShadow({ mode: "open" });
+      append(section.pane, h("style", { html: css + `\n:host{position:static;inset:auto;z-index:auto;font:13px/1.5 var(--font-sans,-apple-system,BlinkMacSystemFont,"Inter",Segoe UI,system-ui,sans-serif);color:var(--foreground,CanvasText);display:flex;flex-direction:column;flex:1;min-height:0}\n.pane.in-settings{--bg:var(--popover,var(--card,Canvas));--fg:var(--popover-foreground,var(--foreground,CanvasText));--line:var(--border,color-mix(in srgb,CanvasText 13%,transparent));--soft:var(--muted,color-mix(in srgb,CanvasText 7%,transparent));--soft-fg:var(--muted-foreground,color-mix(in srgb,CanvasText 58%,transparent));--acc:var(--accent,#8b5cf6);--acc-fg:var(--accent-foreground,#fff);--acc-soft:color-mix(in srgb,var(--accent) 14%,transparent);--r:var(--radius,12px);--mono:var(--font-mono,ui-monospace,Menlo,Consolas,monospace);flex:1;min-height:0;display:flex;flex-direction:column;overflow:auto;padding:22px 20px 28px}\n.pane.in-settings .main{max-width:760px;width:100%;margin:0 auto}\n.pane.in-settings .head{padding:0 0 12px;border-bottom:0;flex-wrap:wrap}\n.pane.in-settings .head h1{font-size:16px}\n.pane.in-settings .body{padding:0;overflow:visible}` }), (section.paneHolder = h("div", { style: { display: "flex", flexDirection: "column", flex: "1", minHeight: "0" } })));
+    }
+    setCrumb();
+    renderModal();
+    return true;
+  };
+  const ensureSection = () => {
+    const about = navButton("About");
+    if (!about) { deactivate(); section.item?.remove(); section.item = null; return; }
+    if (section.item?.isConnected) { if (section.active) setActive(section.item.querySelector("button"), true); return; }
+    const li = about.closest("li"); if (!li) return;
+    const li2 = li.cloneNode(true); li2.setAttribute("data-bettert3-item", "");
+    const btn = li2.querySelector("button"); setActive(btn, false); btn.removeAttribute("id");
+    const svgEl = btn.querySelector("svg"); if (svgEl) { const d = document.createElement("div"); d.innerHTML = ICON.mods; svgEl.replaceWith(d.firstElementChild); }
+    const labelEl = [...btn.querySelectorAll("span")].pop(); if (labelEl) labelEl.textContent = "BetterT3";
+    btn.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); if (!activate()) toggle(); });
+    li.insertAdjacentElement("afterend", li2);
+    section.item = li2;
+  };
+  const watchSettings = () => {
+    let queued = false;
+    const run = () => { queued = false; if (!document.body) return;
+      // the user navigated to another section (hash changed) → hand Settings back to T3
+      if (section.active && location.hash !== section.hash) deactivate();
+      ensureSection();
+      if (section.active) {
+        // T3 re-rendered the Settings dialog: re-assert our item, breadcrumb and pane.
+        setActive(section.item?.querySelector("button"), true);
+        const c = document.querySelector(CONTENT);
+        if (c && !section.paneHost?.isConnected) activate();
+        setCrumb();
+      }
+    };
+    const obs = new MutationObserver(() => { if (queued) return; queued = true; requestAnimationFrame(run); });
+    obs.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-active"] });
+    // A click on any other section (even the one we're overlaying) hands Settings back to T3.
+    window.addEventListener("click", (e) => { const b = e.target.closest?.(`${SETTINGS_NAV} button`); if (b && !b.closest("[data-bettert3-item]") && section.active) deactivate(); }, true);
+    window.addEventListener("hashchange", run, true);
+    off.push(() => { obs.disconnect(); window.removeEventListener("hashchange", run, true); });  // (click listener lives with the page)
+  };
+
   // ---- lifecycle ----------------------------------------------------------------------------------
-  const close = () => { open = false; renderModal(); };
-  const open_ = async () => { build(); open = true; renderModal(); await refresh(); if (open) renderModal(); };
+  const close = () => { if (section.active) { deactivate(); return; } open = false; renderModal(); };
+  /** Open BetterT3 inside T3's Settings (falls back to the dialog if the Settings dialog can't be found). */
+  const open_ = async () => {
+    build(); await refresh();
+    if (!/#\/settings\//.test(location.hash)) location.hash = "#/settings/about";
+    for (let i = 0; i < 40 && !navButton("About"); i++) await new Promise((r) => setTimeout(r, 50));
+    ensureSection();
+    if (section.item && activate()) return;
+    open = true; renderModal();
+  };
   const toggle = () => (open ? close() : open_());
+  watchSettings();
   const onKey = (e) => { if (!open) return; if (e.key === "Escape" && !/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) { e.stopPropagation(); e.preventDefault(); close(); } };
   window.addEventListener("keydown", onKey, true);
   off.push(() => window.removeEventListener("keydown", onKey, true));
@@ -368,5 +464,5 @@
     BetterT3.on("changed", debounce(() => { if (open && page !== "css") refresh().then(renderModal); }, 250)),
     BetterT3.on("log", debounce(() => { if (open && page === "console" && els.logs) renderLogs(els.logs); }, 400)));
   const timer = setInterval(() => { if (open && page === "console" && els.logs) renderLogs(els.logs); }, 2500);
-  BetterT3._ui = { open: open_, close, toggle, page: (p) => { page = p; return open_(); }, dispose() { clearInterval(timer); for (const u of off) u(); host?.remove(); host = root = null; delete BetterT3._ui; } };
+  BetterT3._ui = { open: open_, close, toggle, page: (p) => { page = p; return open_(); }, dispose() { clearInterval(timer); deactivate(); section.item?.remove(); section.item = null; for (const u of off) u(); host?.remove(); host = root = null; delete BetterT3._ui; } };
 })(window.BetterT3);
