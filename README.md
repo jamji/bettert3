@@ -57,7 +57,7 @@ BetterT3 launcher ──▶ patched copy of T3 (built in ~1 s, your install unto
 
 All three are **on by default**. With main off, BetterT3 switches to *CDP mode*: stock T3, nothing patched, renderer only.
 
-A small **`🧩 BetterT3`** mark sits in the sidebar header right next to the **T3 Code** title — proof at a glance that T3 is modded. Click it (or press **Alt+Shift+B**) to open the BetterT3 settings panel.
+The sidebar title reads **`🧩 Better T3 Code`** — proof at a glance that T3 is modded. Click **Better** (or press `Alt+Shift+B`) to open the BetterT3 settings panel.
 
 ## Write a mod
 
@@ -87,7 +87,7 @@ Three example mods ship in `mods/`: `accent-override`, `graphql-inspector`, `hos
 
 ## Settings GUI
 
-Click the **`🧩 BetterT3`** mark next to the T3 Code title (or press **Alt+Shift+B**). Same idea as BetterDiscord's settings, but built from T3's own design tokens so it follows the app theme.
+Click **Better** in the title (or press **Alt+Shift+B**). Same idea as BetterDiscord's settings, but built from T3's own design tokens so it follows the app theme.
 
 | Page | What it does |
 |---|---|

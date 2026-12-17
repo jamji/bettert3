@@ -168,33 +168,37 @@
   };
   // The mark sits in T3's own sidebar header, right after the "T3 Code" title link, so it reads as
   // part of the title and covers nothing. Re-attached if React re-renders the header.
+  // The word "Better" is placed in front of the existing "T3 Code" title, so the header just reads
+  // "Better T3 Code". No extra pill, no extra space. Clicking "Better" (or Alt+Shift+B) opens settings.
   const TITLE_LINK = 'a[aria-label="T3 Code home"]';
+  const TITLE_TEXT = 'span.inline-flex.min-w-0.items-baseline';
   const ensureMark = () => {
     if (!document.body) return;
     const link = document.querySelector(TITLE_LINK);
     const existing = document.querySelector("[data-bettert3-mark]");
-    if (!link) { if (existing) existing.remove(); return; }   // no header (onboarding, dialogs) → no mark
-    if (existing && existing.parentElement === link.parentElement) return;
+    if (!link) { if (existing) existing.remove(); return; }   // no header (onboarding, dialogs)
+    const holder = link.querySelector(TITLE_TEXT) || link;
+    if (existing && existing.parentElement === holder) return;
     if (existing) existing.remove();
     if (!document.getElementById("bettert3-mark-style")) {
       const st = document.createElement("style"); st.id = "bettert3-mark-style";
-      st.textContent = `[data-bettert3-mark]{display:inline-flex;align-items:center;gap:5px;margin-left:4px;padding:1px 8px 1px 7px;border-radius:999px;font-size:10.5px;line-height:16px;font-weight:600;letter-spacing:.02em;white-space:nowrap;cursor:pointer;user-select:none;color:inherit;opacity:.6;border:1px solid color-mix(in srgb,currentColor 22%,transparent);background:color-mix(in srgb,currentColor 7%,transparent);transition:opacity .15s,background .15s}
-[data-bettert3-mark]:hover{opacity:1;background:color-mix(in srgb,currentColor 12%,transparent)}
-[data-bettert3-mark] svg{width:11px;height:11px;display:block;opacity:.9}
-[data-bettert3-mark] .n{font-weight:500;opacity:.7;font-size:10px}`;
+      st.textContent = `[data-bettert3-mark]{display:inline-flex;align-items:baseline;gap:4px;margin-right:5px;cursor:pointer;user-select:none;vertical-align:baseline}
+[data-bettert3-mark] svg{width:auto;height:1cap;align-self:center;transform:translateY(1px)}
+[data-bettert3-mark]:hover{text-decoration:underline;text-underline-offset:3px;text-decoration-color:currentColor}`;
       (document.head || document.documentElement).appendChild(st);
     }
     const mark = document.createElement("span");
-    mark.dataset.bettert3Mark = ""; mark.title = `${BRAND} — settings (Alt+Shift+B)`; mark.setAttribute("role", "button");
-    mark.innerHTML = `${MARK}<span>BetterT3</span><span class="n"></span>`;
+    mark.dataset.bettert3Mark = "";
+    const code = holder.querySelector("span"); if (code) mark.style.color = getComputedStyle(code).color;   // match "Code" styling
+    mark.innerHTML = `${MARK}<span>Better</span>`;
     mark.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); window.BetterT3._ui ? window.BetterT3._ui.open() : toast("BetterT3 UI not loaded"); });
-    link.insertAdjacentElement("afterend", mark);
+    holder.insertBefore(mark, holder.firstChild);
     renderBadge();
   };
   const renderBadge = () => {
     const n = mods.size, bad = [...mods.values()].filter((e) => e.error).length;
-    const el = document.querySelector("[data-bettert3-mark] .n"); if (el) el.textContent = n ? `${bad ? "!" : ""}${n}` : "";
-    const mark = document.querySelector("[data-bettert3-mark]"); if (mark) mark.title = `${BRAND} — settings (Alt+Shift+B)\u00b7 ${n} mod${n === 1 ? "" : "s"}${bad ? `, ${bad} with errors` : ""}`;
+    const mark = document.querySelector("[data-bettert3-mark]");
+    if (mark) mark.title = `BetterT3 — settings (Alt+Shift+B)\u00b7 ${n} mod${n === 1 ? "" : "s"}${bad ? `, ${bad} with errors` : ""}`;
   };
   let toastTimer = 0;
   const toast = (text, ms = 3500) => {
