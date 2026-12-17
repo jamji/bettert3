@@ -45,6 +45,7 @@ const createCore = ({ root, openPath, openExternal, info }) => {
   const inventory = () => ({
     mods: modIds().map((id) => { const m = modMeta(id); return { id, name: m.name || id, description: m.description || "", version: m.version || "", author: m.author || "", icon: m.icon || "", tags: Array.isArray(m.tags) ? m.tags : [], renderer: exists(path.join(MODS_DIR, id, "renderer.js")), host: exists(path.join(MODS_DIR, id, "host.cjs")), server: exists(path.join(MODS_DIR, id, "server.cjs")), enabled: isEnabled(id) }; }),
     themes: themes(),
+    restart: restartState(),
     customCss: { enabled: readState().customCss !== false, size: exists(CUSTOM_CSS) ? fs.statSync(CUSTOM_CSS).size : 0 },
     version: version(),
     paths: { root: ROOT, mods: MODS_DIR, themes: THEMES_DIR, customCss: CUSTOM_CSS, log: LOG_FILE, state: STATE_FILE },
@@ -70,7 +71,18 @@ const createCore = ({ root, openPath, openExternal, info }) => {
   const target = (which) => ({ mods: MODS_DIR, themes: THEMES_DIR, root: ROOT, log: LOG_FILE, "custom-css": CUSTOM_CSS, state: STATE_FILE, "theme": which.startsWith("theme:") ? path.join(THEMES_DIR, `${slug(which.slice(6))}.css`) : null })[which.startsWith("theme:") ? "theme" : which];
   const open = (which) => { const t = target(which); if (!t) throw new Error(`unknown path ${which}`); if (which === "themes") fs.mkdirSync(THEMES_DIR, { recursive: true }); return openPath ? openPath(t) : t; };
 
-  return { ROOT, MODS_DIR, THEMES_DIR, CUSTOM_CSS, STATE_FILE, LOG_FILE, version, readState, writeState, isEnabled, setEnabled, modMeta, inventory, themes, readTheme, writeTheme, toggleTheme, newTheme, enabledCosmetics, readCustomCSS, writeCustomCSS, tailLog, open,
+  // Things that only take effect after T3 restarts: host files edited since this process started,
+  // server-side mods (mods/*/server.cjs) added/edited since then, and the omp-agent toggle.
+  const processStart = () => Date.now() - process.uptime() * 1000;
+  const restartState = () => {
+    const t0 = processStart(), reasons = [];
+    const newer = (f) => { try { return fs.statSync(f).mtimeMs > t0; } catch { return false; } };
+    for (const f of ["main.cjs", "server.cjs", "core.cjs"]) if (newer(path.join(ROOT, "host", f))) reasons.push(`host/${f} changed`);
+    for (const id of modIds()) if (newer(path.join(MODS_DIR, id, "server.cjs"))) reasons.push(`server side of mod '${id}'`);
+    if (fs.existsSync(path.join(ROOT, "omp-agent.json")) && newer(path.join(ROOT, "omp-agent.json"))) reasons.push("omp agent toggle");
+    return { needed: reasons.length > 0, reasons };
+  };
+  return { ROOT, MODS_DIR, THEMES_DIR, CUSTOM_CSS, STATE_FILE, LOG_FILE, version, restartState, readState, writeState, isEnabled, setEnabled, modMeta, inventory, themes, readTheme, writeTheme, toggleTheme, newTheme, enabledCosmetics, readCustomCSS, writeCustomCSS, tailLog, open,
     openExternal: (u) => openExternal ? openExternal(u) : u };
 };
 

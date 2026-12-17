@@ -184,6 +184,7 @@
       const st = document.createElement("style"); st.id = "bettert3-mark-style";
       st.textContent = `[data-bettert3-mark]{display:inline-flex;align-items:baseline;gap:4px;margin-right:5px;cursor:pointer;user-select:none;vertical-align:baseline}
 [data-bettert3-mark] svg{width:auto;height:1cap;align-self:center;transform:translateY(1px)}
+[data-bettert3-mark][data-restart="1"]::after{content:"•";color:#f59e0b;margin-left:4px;font-weight:700}
 [data-bettert3-mark]:hover{text-decoration:underline;text-underline-offset:3px;text-decoration-color:currentColor}`;
       (document.head || document.documentElement).appendChild(st);
     }

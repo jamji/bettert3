@@ -209,11 +209,20 @@
         append(into, bd);
       }
     }
+    const rb = restartBanner();
+    if (rb) main.insertBefore(rb, main.firstElementChild);
     PAGES[page].mount(body, head);
   };
   const openExternal = async (url) => { try { if (has("core")) await BetterT3.core("openExternal", url); else window.open(url, "_blank", "noopener"); } catch (e) { toastErr(e); } };
   const openPath = async (which) => { try { if (has("core")) await BetterT3.core("open", which); else if (which === "mods") BetterT3._send({ type: "openModsDir" }); } catch (e) { toastErr(e); } };
   const reloadAll = () => { BetterT3._send({ type: "reload" }); BetterT3.toast("Reloading mods"); setTimeout(() => refresh().then(renderModal), 600); };
+  const restartBanner = () => {
+    const r = inv?.restart; if (!r?.needed) return null;
+    const mark = document.querySelector("[data-bettert3-mark]"); if (mark) mark.dataset.restart = "1";
+    return h("div", { class: "banner", style: { background: "color-mix(in srgb,#f59e0b 12%,transparent)", borderColor: "color-mix(in srgb,#f59e0b 40%,transparent)" } },
+      h("span", { style: { flex: "1" } }, `Restart T3 Code to apply: ${r.reasons.join(", ")}.`),
+      h("button", { class: "btn sm pri", onclick: () => BetterT3.core("restart") }, "Restart now"));
+  };
   const legacyBanner = (what) => legacy() ? h("div", { class: "banner" }, h("svg", { html: ICON.about }), h("span", {}, `The BetterT3 host inside this T3 is older than this UI — ${what} activates after one T3 restart.`), h("button", { class: "btn sm", onclick: reloadAll }, "Retry")) : null;
 
   // ---- controls -----------------------------------------------------------------------------------
@@ -430,6 +439,7 @@
     const run = () => { queued = false; if (!document.body) return;
       // the user navigated to another section (hash changed) → hand Settings back to T3
       if (section.active && location.hash !== section.hash) deactivate();
+      for (const el of document.querySelectorAll("[data-bettert3-item]")) if (el !== section.item) el.remove();   // never two of us
       ensureSection();
       if (section.active) {
         // T3 re-rendered the Settings dialog: re-assert our item, breadcrumb and pane.
@@ -465,6 +475,7 @@
   off.push(() => window.removeEventListener("keydown", onKey, true));
   if (has("on")) off.push(
     BetterT3.on("changed", debounce(() => { if (open && page !== "css") refresh().then(renderModal); }, 250)),
+    BetterT3.on("changed", debounce(() => { const r = inv?.restart; const mark = document.querySelector("[data-bettert3-mark]"); if (mark) { if (r?.needed) mark.dataset.restart = "1"; else delete mark.dataset.restart; } }, 250)),
     BetterT3.on("log", debounce(() => { if (open && page === "console" && els.logs) renderLogs(els.logs); }, 400)));
   const timer = setInterval(() => { if (open && page === "console" && els.logs) renderLogs(els.logs); }, 2500);
   BetterT3._ui = { open: open_, close, toggle, page: (p) => { page = p; return open_(); }, dispose() { clearInterval(timer); deactivate(); section.item?.remove(); section.item = null; for (const u of off) u(); host?.remove(); host = root = null; delete BetterT3._ui; } };

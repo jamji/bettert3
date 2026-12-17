@@ -15,7 +15,10 @@ module.exports = {
           if (enabled) {
             const shim = path.join(__dirname, "omp-as-pi.cjs");
             const ompBin = process.env.OMP_BIN || "omp";
-            options = { ...options, file: process.execPath, args: [shim, ompBin, ...args] };  // process.execPath = this Node (ELECTRON_RUN_AS_NODE)
+            // ChildProcess.prototype.spawn(options): options.args[0] is the argv0 placeholder for the executable.
+            // execve(file, argv): argv[0] is the program name, so keep a placeholder first, then the script.
+            const rest = args.slice(1);
+            options = { ...options, file: process.execPath, args: [process.execPath, shim, ompBin, ...rest] };  // process.execPath = this Node (ELECTRON_RUN_AS_NODE)
             console.error("[BetterT3] pi agent → omp via", shim);
           }
         }
