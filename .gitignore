@@ -1,0 +1,7 @@
+# runtime state (per machine)
+app/
+logs/
+run/
+state.json
+*.pre-bettert3
+node_modules/

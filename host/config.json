@@ -1,0 +1,8 @@
+{
+  "brand": "BetterT3",
+  "cdpPort": 9333,
+  "mainInjection": true,
+  "panel": true,
+  "daemonPollMs": 1500,
+  "hotReload": true
+}

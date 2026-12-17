@@ -1,0 +1,1 @@
+{ "id": "host-tools", "name": "Host tools", "description": "Main-process methods for mods: openPath, readModsDir" }
