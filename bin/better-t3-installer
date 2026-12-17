@@ -1,0 +1,6 @@
+#!/usr/bin/env sh
+# BetterT3 graphical-ish installer: patches T3 Code in place (asks for sudo).
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+echo; echo "  BetterT3 — patching T3 Code in place"; echo
+if "$ROOT/bin/better-t3" in-place; then echo; echo "  Done. T3 Code now starts with mods — just open T3 Code."; else echo; echo "  Something went wrong (see above). Re-run BetterT3 to try again."; fi
+echo; printf "  Press Enter to close…"; read -r _

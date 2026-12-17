@@ -12,6 +12,14 @@ ORIGIN_ASAR="$ORIGIN_DIR/resources/app.asar"; BACKUP_DIR="$ROOT/backup"
 WM_CLASS="$(grep -m1 '^StartupWMClass=' /usr/share/applications/t3code.desktop 2>/dev/null | cut -d= -f2)"; WM_CLASS="${WM_CLASS:-com.t3tools.T3Code}"
 # ~/Desktop if it exists and is a real XDG desktop dir (skipped on tiling WMs without one)
 DESKDIR="$(xdg-user-dir DESKTOP 2>/dev/null || true)"; [ -n "$DESKDIR" ] && [ -d "$DESKDIR" ] || DESKDIR=""
+pick_terminal() {  # prints "<exe> <arg-before-cmd>" for the GUI installer
+  if [ -n "${TERMINAL:-}" ] && command -v "$TERMINAL" >/dev/null 2>&1; then echo "$TERMINAL"; return; fi
+  for t in kitty alacritty wezterm ghostty foot; do command -v "$t" >/dev/null 2>&1 || continue
+    case "$t" in kitty) echo "kitty";; alacritty|ghostty|foot) echo "$t -e";; wezterm) echo "wezterm start --";; esac; return; done
+  echo xterm
+}
+TERM_LAUNCH="$(pick_terminal)"
+INSTALLER_DESKTOP="$HOME/.local/share/applications/bettert3-installer.desktop"
 case "$(uname -s)" in Darwin) OS=macos; MAC_APP="$HOME/Applications/BetterT3.app";; *) OS=linux;; esac
 PORT="$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1])).get("cdpPort",9333))' "$ROOT/host/config.json" 2>/dev/null || echo 9333)"
 NODE="$(command -v node || true)"
@@ -160,23 +168,33 @@ PLIST
 [Desktop Entry]
 Type=Application
 Name=BetterT3
-NoDisplay=true
-Comment=T3 Code with the BetterT3 mod layer
-Exec=$ROOT/bin/better-t3 run %U
+Comment=Patch T3 Code so it always starts with mods (asks for your password once)
+Exec=$TERM_LAUNCH "$ROOT/bin/better-t3-installer"
 Terminal=false
 Icon=bettert3
-StartupWMClass=$WM_CLASS
 Categories=Development;
+StartupWMClass=bettert3
 X-BetterT3=true
 DESK
     chmod +x "$BT3_DESKTOP"
+    # Clickable installer (BetterDiscord-style): runs the in-place patch in a terminal, asks for sudo there.
+    cat > "$ROOT/bin/better-t3-installer" <<INST
+#!/usr/bin/env sh
+# BetterT3 graphical-ish installer: patches T3 Code in place (asks for sudo).
+ROOT="\$(cd "\$(dirname "\$0")/.." && pwd)"
+echo; echo "  BetterT3 — patching T3 Code in place"; echo
+if "\$ROOT/bin/better-t3" in-place; then echo; echo "  Done. T3 Code now starts with mods — just open T3 Code."; else echo; echo "  Something went wrong (see above). Re-run BetterT3 to try again."; fi
+echo; printf "  Press Enter to close…"; read -r _
+INST
+    chmod +x "$ROOT/bin/better-t3-installer"
     # 2) Desktop shortcut, if there is a desktop directory.
     if [ -n "$DESKDIR" ]; then cp "$BT3_DESKTOP" "$DESKDIR/BetterT3.desktop"; chmod +x "$DESKDIR/BetterT3.desktop"; fi
     update-desktop-database "$HOME/.local/share/applications" 2>/dev/null || true
     gtk-update-icon-cache -f -t "$HOME/.local/share/icons" 2>/dev/null || true
     echo "Installed:"
     [ -f "$USER_T3_ENTRY" ] && echo "  • T3 Code's launcher now starts with mods  ($USER_T3_ENTRY)"
-    echo "  • BetterT3 grid entry (hidden; Desktop shortcut kept): $BT3_DESKTOP"
+    echo "  • BetterT3 (the patcher) in your app launcher — click it once, then just open T3 Code"
+    echo "  • $BT3_DESKTOP"
     [ -n "$DESKDIR" ] && echo "  • $DESKDIR/BetterT3.desktop"
     echo "Restart T3 Code to load mods.  (undo: better-t3 uninstall)"
     ;;

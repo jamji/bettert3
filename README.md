@@ -29,7 +29,7 @@ curl -L https://github.com/jamji/bettert3/releases/latest/download/install.sh | 
 irm https://github.com/jamji/bettert3/releases/latest/download/install.ps1 | iex
 ```
 
-Then start T3 from the new **BetterT3** shortcut (app launcher, desktop, Start menu, or `~/Applications` on macOS).
+That puts **BetterT3** in your app launcher. It's the patcher — click it once, enter your password, done. From then on **just open T3 Code** and mods are there. (`curl … | sh` alone already makes the T3 Code icon start with mods; the BetterT3 patcher additionally patches T3's own install.)
 
 Re-run the same command to update. To go back to vanilla: `better-t3 uninstall`.
 
