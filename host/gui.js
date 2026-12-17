@@ -172,6 +172,8 @@
     (document.body || document.documentElement).appendChild(host);
   };
   const NAV = [["mods", "Mods"], ["themes", "CSS themes"], ["css", "Custom CSS"], ["console", "Console"], ["about", "About"]];
+  const extraPages = [];   // pages registered by mods via BetterT3.registerPage({ id, title, icon, mount(body, head) })
+  const pageFor = (id) => PAGES[id] || extraPages.find((p) => p.id === id);
   const renderModal = () => {
     if (!root) return;
     const existing = root.querySelector(".backdrop");
@@ -182,9 +184,10 @@
   };
   const renderInto = (kind, into) => {
     const mods = mergedMods(), live = mods.filter((m) => m.running).length, layers = inv?.layers;
-    const nav = h("nav", { class: "nav" }, NAV.map(([id, label]) => {
+    const nav = h("nav", { class: "nav" }, [...NAV, ...extraPages.map((p) => [p.id, p.title])].map(([id, label]) => {
       const n = id === "mods" ? mods.length : id === "themes" ? themes.length : 0;
-      return h("button", { class: page === id ? "on" : "", onclick: () => { page = id; newTheme = false; renderModal(); } }, h("svg", { html: ICON[id] }), label, n ? h("span", { class: "cnt" }, n) : null);
+      const icon = ICON[id] || extraPages.find((p) => p.id === id)?.icon || ICON.mods;
+      return h("button", { class: page === id ? "on" : "", onclick: () => { page = id; newTheme = false; renderModal(); } }, h("svg", { html: icon }), label, n ? h("span", { class: "cnt" }, n) : null);
     }));
     const foot = h("div", { class: "foot" },
       layers ? h("div", { class: "layers" }, [["main", layers.main], ["server", layers.server], ["renderer", layers.renderer]].map(([n, v]) => h("span", { class: `layer${v ? "" : " off"}`, title: `${n} process: ${v ? "hooked" : "not hooked yet"}` }, h("i"), n)))
@@ -211,7 +214,7 @@
     }
     const rb = restartBanner();
     if (rb) main.insertBefore(rb, main.firstElementChild);
-    PAGES[page].mount(body, head);
+    const pg = pageFor(page) || PAGES.about; pg.mount(body, head);
   };
   const openExternal = async (url) => { try { if (has("core")) await BetterT3.core("openExternal", url); else window.open(url, "_blank", "noopener"); } catch (e) { toastErr(e); } };
   const openPath = async (which) => { try { if (has("core")) await BetterT3.core("open", which); else if (which === "mods") BetterT3._send({ type: "openModsDir" }); } catch (e) { toastErr(e); } };
@@ -483,5 +486,8 @@
     BetterT3.on("changed", debounce(() => { const r = inv?.restart; const mark = document.querySelector("[data-bettert3-mark]"); if (mark) { if (r?.needed) mark.dataset.restart = "1"; else delete mark.dataset.restart; } }, 250)),
     BetterT3.on("log", debounce(() => { if (open && page === "console" && els.logs) renderLogs(els.logs); }, 400)));
   const timer = setInterval(() => { if (open && page === "console" && els.logs) renderLogs(els.logs); }, 2500);
+  /** Mods can add a page to Settings → BetterT3. */
+  BetterT3.registerPage = (p) => { if (!p || !p.id || typeof p.mount !== "function") return; const i = extraPages.findIndex((x) => x.id === p.id); if (i >= 0) extraPages[i] = p; else extraPages.push(p); if (open) renderModal(); };
+  BetterT3.BT = { h, refresh: () => refresh().then(renderModal) };
   BetterT3._ui = { open: open_, close, toggle, page: (p) => { page = p; return open_(); }, dispose() { clearInterval(timer); deactivate(); for (const u of off) u(); host?.remove(); host = root = null; delete BetterT3._ui; } };
 })(window.BetterT3);

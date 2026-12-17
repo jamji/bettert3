@@ -79,7 +79,8 @@ const createCore = ({ root, openPath, openExternal, info }) => {
     const newer = (f) => { try { return fs.statSync(f).mtimeMs > t0; } catch { return false; } };
     for (const f of ["main.cjs", "server.cjs", "core.cjs"]) if (newer(path.join(ROOT, "host", f))) reasons.push(`host/${f} changed`);
     for (const id of modIds()) if (newer(path.join(MODS_DIR, id, "server.cjs"))) reasons.push(`server side of mod '${id}'`);
-    if (fs.existsSync(path.join(ROOT, "omp-agent.json")) && newer(path.join(ROOT, "omp-agent.json"))) reasons.push("omp agent toggle");
+    const t3settings = process.env.T3_SETTINGS_JSON || path.join(process.env.T3CODE_HOME || path.join(os.homedir(), ".t3"), "userdata", "settings.json");
+    if (newer(t3settings)) reasons.push("T3 provider settings changed (agents)");
     return { needed: reasons.length > 0, reasons };
   };
   return { ROOT, MODS_DIR, THEMES_DIR, CUSTOM_CSS, STATE_FILE, LOG_FILE, version, restartState, readState, writeState, isEnabled, setEnabled, modMeta, inventory, themes, readTheme, writeTheme, toggleTheme, newTheme, enabledCosmetics, readCustomCSS, writeCustomCSS, tailLog, open,
