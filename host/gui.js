@@ -172,7 +172,7 @@
     (document.body || document.documentElement).appendChild(host);
   };
   const NAV = [["mods", "Mods"], ["themes", "CSS themes"], ["css", "Custom CSS"], ["console", "Console"], ["about", "About"]];
-  const extraPages = [];   // pages registered by mods via BetterT3.registerPage({ id, title, icon, mount(body, head) })
+  const extraPages = (window.__bettert3Pages ||= []);   // mods' pages; survives GUI hot reloads (mods aren't re-registered then)
   const pageFor = (id) => PAGES[id] || extraPages.find((p) => p.id === id);
   const renderModal = () => {
     if (!root) return;
@@ -199,7 +199,12 @@
     const main = h("section", { class: "main" }, head, body);
     if (kind === "section") {
       // Native placement: T3's own Settings dialog, our item active in its nav, our pages in its content pane.
-      into.replaceChildren(h("div", { class: `pane${kind === "section" ? " in-settings" : ""}` }, main));
+      // T3's sidebar is the top-level nav, so our pages become a horizontal tab strip at the top.
+      const tabs = h("div", { class: "tabs" }, [...NAV, ...extraPages.map((p) => [p.id, p.title])].map(([id, label]) => {
+        const n = id === "mods" ? mods.length : id === "themes" ? themes.length : 0;
+        return h("button", { class: page === id ? "on" : "", onclick: () => { page = id; newTheme = false; renderModal(); } }, label, n ? h("span", { class: "cnt" }, n) : null);
+      }));
+      into.replaceChildren(h("div", { class: `pane${kind === "section" ? " in-settings" : ""}` }, tabs, main));
       side.querySelectorAll("button").forEach((b) => { if (b.classList.contains("on")) b.setAttribute("data-active", "true"); });
     } else {
       const closeBtn = h("button", { class: "close", title: "Close (Esc)", onclick: close }, "×");
@@ -417,7 +422,13 @@
       content.appendChild(host_);
       section.paneHost = host_;
       section.pane = host_.attachShadow({ mode: "open" });
-      append(section.pane, h("style", { html: css + `\n:host{position:static;inset:auto;z-index:auto;font:13px/1.5 var(--font-sans,-apple-system,BlinkMacSystemFont,"Inter",Segoe UI,system-ui,sans-serif);color:var(--foreground,CanvasText);display:flex;flex-direction:column;flex:1;min-height:0}\n.pane.in-settings{--bg:var(--popover,var(--card,Canvas));--fg:var(--popover-foreground,var(--foreground,CanvasText));--line:var(--border,color-mix(in srgb,CanvasText 13%,transparent));--soft:var(--muted,color-mix(in srgb,CanvasText 7%,transparent));--soft-fg:var(--muted-foreground,color-mix(in srgb,CanvasText 58%,transparent));--acc:var(--accent,#8b5cf6);--acc-fg:var(--accent-foreground,#fff);--acc-soft:color-mix(in srgb,var(--accent) 14%,transparent);--r:var(--radius,12px);--mono:var(--font-mono,ui-monospace,Menlo,Consolas,monospace);flex:1;min-height:0;display:flex;flex-direction:column;overflow:auto;padding:22px 20px 28px}\n.pane.in-settings .main{max-width:760px;width:100%;margin:0 auto}\n.pane.in-settings .head{padding:0 0 12px;border-bottom:0;flex-wrap:wrap}\n.pane.in-settings .head h1{font-size:16px}\n.pane.in-settings .body{padding:0;overflow:visible}` }), (section.paneHolder = h("div", { style: { display: "flex", flexDirection: "column", flex: "1", minHeight: "0" } })));
+      append(section.pane, h("style", { html: css + `\n:host{position:static;inset:auto;z-index:auto;font:13px/1.5 var(--font-sans,-apple-system,BlinkMacSystemFont,"Inter",Segoe UI,system-ui,sans-serif);color:var(--foreground,CanvasText);display:flex;flex-direction:column;flex:1;min-height:0}\n.pane.in-settings{--bg:var(--popover,var(--card,Canvas));--fg:var(--popover-foreground,var(--foreground,CanvasText));--line:var(--border,color-mix(in srgb,CanvasText 13%,transparent));--soft:var(--muted,color-mix(in srgb,CanvasText 7%,transparent));--soft-fg:var(--muted-foreground,color-mix(in srgb,CanvasText 58%,transparent));--acc:var(--accent,#8b5cf6);--acc-fg:var(--accent-foreground,#fff);--acc-soft:color-mix(in srgb,var(--accent) 14%,transparent);--r:var(--radius,12px);--mono:var(--font-mono,ui-monospace,Menlo,Consolas,monospace);flex:1;min-height:0;display:flex;flex-direction:column;overflow:auto;padding:22px 20px 28px}\n.pane.in-settings .main{max-width:760px;width:100%;margin:0 auto}\n.pane.in-settings .head{padding:0 0 12px;border-bottom:0;flex-wrap:wrap}\n.pane.in-settings .head h1{font-size:16px}\n.pane.in-settings .body{padding:0;overflow:visible}
+.tabs{display:flex;gap:4px;flex-wrap:wrap;margin:0 0 14px;padding-bottom:10px;border-bottom:1px solid var(--line)}
+.tabs button{display:inline-flex;align-items:center;gap:6px;border:0;background:none;color:var(--soft-fg);font:inherit;font-size:12.5px;font-weight:500;padding:5px 10px;border-radius:7px;cursor:pointer}
+.tabs button:hover{background:var(--soft);color:var(--fg)}
+.tabs button.on{background:var(--acc-soft);color:var(--fg);font-weight:600}
+.tabs .cnt{font-size:10.5px;font-weight:600;padding:0 6px;border-radius:999px;background:var(--soft);color:var(--soft-fg)}
+.tabs button.on .cnt{background:var(--acc);color:var(--acc-fg)}` }), (section.paneHolder = h("div", { style: { display: "flex", flexDirection: "column", flex: "1", minHeight: "0" } })));
     }
     setCrumb();
     renderModal();
