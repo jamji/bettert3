@@ -83,7 +83,6 @@ BetterT3.register({
 
 `ctx` gives you `injectCSS`, `patch`, `waitFor`/`observe`, React fiber access (`fiber`, `walkFibers`, `component`), `storage`, `toast`, `log`, and `main(id, method, …)` to call a `host.cjs` / `server.cjs` sibling that runs outside the page. Everything a mod registers is undone when it unloads.
 
-Example mods live in [`examples/`](examples) (`accent-override`, `graphql-inspector`, `hide-voice-button`, `host-tools`) — copy one into `~/.better-t3/mods/` to try it. A fresh install ships with no mods enabled.
 
 ## Settings GUI
 
