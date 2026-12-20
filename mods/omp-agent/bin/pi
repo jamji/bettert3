@@ -1,4 +1,0 @@
-#!/usr/bin/env sh
-# `pi` for the OMP provider instance: answers the version probe like pi, runs omp for everything else.
-if [ "$1" = "--version" ] || [ "$1" = "-v" ]; then echo "1.10.0"; exit 0; fi
-exec "${OMP_NODE:-node}" "$(dirname "$(readlink -f "$0")")/../omp-as-pi.cjs" "${OMP_BIN:-omp}" "$@"

@@ -1,1 +1,0 @@
-{ "id": "graphql-inspector", "name": "GraphQL inspector", "description": "Counts every GraphQL operation the UI sends; Alt+G copies the last one", "version": "1.0.0", "author": "BetterT3", "icon": "" }

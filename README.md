@@ -59,13 +59,6 @@ All three are **on by default**. With main off, BetterT3 switches to *CDP mode*:
 
 The sidebar title reads **`🧩 Better T3 Code`** — proof at a glance that T3 is modded. Click **Better** (or press `Alt+Shift+B`) to open the BetterT3 settings panel.
 
-## Add an agent: omp
-
-T3's Pi provider supports multiple instances, and omp ([oh-my-pi](https://omp.sh)) is a pi fork that speaks pi's RPC.
-Settings → BetterT3 → **Agents → Add omp as an agent** adds a second Pi instance named **OMP** whose binary path is a
-small BetterT3 shim that runs omp. It then shows up in T3's own Providers list and agent picker, next to Pi. Nothing in
-T3 is patched; the "replace pi" toggle from earlier releases is gone.
-
 ## Write a mod
 
 ```sh
